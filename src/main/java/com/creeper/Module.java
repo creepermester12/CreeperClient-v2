@@ -30,6 +30,10 @@ public class Module {
     public static final Module AUTOSHIELD = new Module("AutoShield", "Raise an offhand shield against nearby attackers", Category.COMBAT, Items.SHIELD, 0xFF77AAFF);
     public static final Module AUTOPOTION = new Module("AutoPotion", "Use configured healing and buff potions", Category.COMBAT, Items.SPLASH_POTION, 0xFFCC77FF);
     public static final Module AUTOCRYSTAL = new Module("AutoCrystal", "Place and break crystals with damage limits", Category.COMBAT, Items.END_CRYSTAL, 0xFFFF66CC);
+    public static final Module STUNSLAM = new Module("Stun Slam", "Coordinate an axe shield hit and falling mace strike", Category.COMBAT, Items.MACE, 0xFFFF7744);
+    public static final Module BREACHSWAP = new Module("Breach Swap", "Use a Breach mace for a crosshair attack", Category.COMBAT, Items.MACE, 0xFFFF5555);
+    public static final Module PEARLCATCH = new Module("Pearl Catch", "Follow an ender pearl with a timed wind charge", Category.MOVEMENT, Items.WIND_CHARGE, 0xFF55CCFF);
+    public static final Module LUNGESWAP = new Module("Lunge Swap", "Swap to a Lunge spear for a vanilla cooldown-respecting strike", Category.MOVEMENT, Items.TRIDENT, 0xFFAA88FF);
     public static final Module GUI = new Module("gui", "Show active cheats on screen", Category.RENDER, Items.PAINTING, 0xFF55FF55);
     public static final Module PLAYERESP = new Module("PlayerESP", "See players through walls", Category.RENDER, Items.SPYGLASS, 0xFFFF4444);
     public static final Module NAMETAGS = new Module("Nametags", "Health, distance, item", Category.RENDER, Items.NAME_TAG, 0xFFFFFF55);
@@ -78,7 +82,8 @@ public class Module {
     public static final Module DEATHCOORDS = new Module("DeathCoordinates", "Save coordinates when you die", Category.WORLD, Items.RECOVERY_COMPASS, 0xFFFF5555);
     public static final Module SELFDESTRUCT = new Module("SelfDestruct", "Disable CreeperClient and remove its own jar", Category.MISC, Items.FLINT_AND_STEEL, 0xFFFF5555);
 
-    public static final List<Module> ALL = List.of(TRIGGER, AUTOTOOL, AUTOTOTEM, AIMASSIST, AUTOSHIELD, AUTOPOTION, AUTOCRYSTAL, GUI, PLAYERESP, NAMETAGS, ITEMESP, STORAGEESP,
+    public static final List<Module> ALL = List.of(TRIGGER, AUTOTOOL, AUTOTOTEM, AIMASSIST, AUTOSHIELD, AUTOPOTION, AUTOCRYSTAL,
+            STUNSLAM, BREACHSWAP, PEARLCATCH, LUNGESWAP, GUI, PLAYERESP, NAMETAGS, ITEMESP, STORAGEESP,
             BLOCKESP, TRACERS, FULLBRIGHT, ZOOM, INFO, EFFECTSHUD, ARMORHUD, DURABILITYALERT, TOTEMCOUNTER,
             PINGDISPLAY, CPSDISPLAY, KEYSTROKES, REACHDISPLAY, INVENTORYHUD, SESSIONINFO, SERVERINFO, KEYBINDHUD,
             KEYBINDVISUALIZER, SHULKPREVIEW, ENCHANTMENTHELPER, PERFORMANCEMONITOR,

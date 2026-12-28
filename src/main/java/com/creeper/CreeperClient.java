@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.DeathScreen;
@@ -53,6 +54,7 @@ public class CreeperClient implements ClientModInitializer {
         Config.load();
         FontManager.initialize();
         ClientCommandRegistrationCallback.EVENT.register(ClientCommands::register);
+        ClientPreAttackCallback.EVENT.register(PvpModules::onPreAttack);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(ctx -> Esp.render(MinecraftClient.getInstance()));
         HudElementRegistry.addLast(Creeper.id("hud"), (ctx, counter) -> hud(ctx));
@@ -61,6 +63,7 @@ public class CreeperClient implements ClientModInitializer {
             Esp.reset();
             resetAutoEat();
             AutoCrystal.reset();
+            PvpModules.reset();
             UtilityModules.reset();
             HudRenderer.resetSession();
             NotificationManager.clear();
@@ -95,6 +98,7 @@ public class CreeperClient implements ClientModInitializer {
         inventoryManager(mc, p);
         UtilityModules.tick(mc);
         AutoCrystal.tick(mc, p);
+        PvpModules.tick(mc);
 
         if (Module.FULLBRIGHT.enabled)
             p.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, 400, 0, false, false, false));

@@ -289,6 +289,10 @@ public class ClickGui extends Screen {
             return "health threshold delay potion priority buff ignore";
         if (module == Module.AUTOSHIELD) return "health range threat";
         if (module == Module.AUTOCRYSTAL) return "range damage self delay priority place break";
+        if (module == Module.STUNSLAM) return "stun shield axe mace falling fall distance range";
+        if (module == Module.BREACHSWAP) return "breach mace sword axe range cooldown";
+        if (module == Module.PEARLCATCH) return "pearl wind charge delay timing up diagonal";
+        if (module == Module.LUNGESWAP) return "lunge spear range cooldown";
         if (module == Module.EFFECTSHUD) return "position x y scale text size background color sort duration";
         if (module == Module.INVENTORYMANAGER) return "hotbar slot item priority ignore sorting";
         if (module == Module.WAYPOINTS) return "name color distance visibility";
@@ -327,6 +331,24 @@ public class ClickGui extends Screen {
             settingButton(c, mx, my, x + 220, y + 104, "Cycle");
             compactToggle(c, mx, my, x, y + 132, "Place", Config.crystalPlace);
             compactToggle(c, mx, my, x + 148, y + 132, "Break", Config.crystalBreak);
+        } else if (settings == Module.STUNSLAM) {
+            compactAdjust(c, mx, my, x, y + 54, "Range", String.format("%.1f", Config.stunSlamRange));
+            compactAdjust(c, mx, my, x + 148, y + 54, "Fall", String.format("%.1f", Config.stunSlamMinFall));
+            compactToggle(c, mx, my, x, y + 80, "Break shields with axe", Config.stunSlamDisableShield);
+            text(c, "Use attack while descending; needs a hotbar axe and mace.", x, y + 110, 0xFFAAAAAA);
+        } else if (settings == Module.BREACHSWAP) {
+            compactAdjust(c, mx, my, x, y + 54, "Range", String.format("%.1f", Config.breachSwapRange));
+            text(c, "Requires a Breach-enchanted mace and sword/axe in hand.", x, y + 82, 0xFFAAAAAA);
+            text(c, "Uses vanilla cooldown and ordered selected-slot packets.", x, y + 98, 0xFFAAAAAA);
+        } else if (settings == Module.PEARLCATCH) {
+            compactAdjust(c, mx, my, x, y + 54, "Delay", Config.pearlCatchDelay + "t");
+            text(c, "Push mode: " + (Config.pearlCatchMode.equals("up") ? "Up" : "Diagonal"), x, y + 86, 0xFFFFFFFF);
+            settingButton(c, mx, my, x + 220, y + 78, "Next");
+            text(c, "Right-click a held pearl; wind charge must be in hotbar.", x, y + 112, 0xFFAAAAAA);
+        } else if (settings == Module.LUNGESWAP) {
+            compactAdjust(c, mx, my, x, y + 54, "Range", String.format("%.1f", Config.lungeSwapRange));
+            text(c, "Requires a Lunge-enchanted spear in your hotbar.", x, y + 82, 0xFFAAAAAA);
+            text(c, "Vanilla cooldown is respected; server cooldowns are not bypassed.", x, y + 98, 0xFFFFCC88);
         } else if (settings == Module.INVENTORYMANAGER) {
             renderInventorySettings(c, mx, my, x, y);
         } else if (settings == Module.EFFECTSHUD) {
@@ -449,6 +471,8 @@ public class ClickGui extends Screen {
                 || module == Module.AUTOPOTION || module == Module.AUTOEAT || module == Module.AIMASSIST
                 || module == Module.AUTOMINE || module == Module.ZOOM || module == Module.NAMEPROTECT
                 || module == Module.BLOCKESP || module == Module.ELYTRAFLY || module == Module.AUTOCRYSTAL
+                || module == Module.STUNSLAM || module == Module.BREACHSWAP
+                || module == Module.PEARLCATCH || module == Module.LUNGESWAP
                 || module == Module.INVENTORYMANAGER || module == Module.EFFECTSHUD || module == Module.WAYPOINTS
                 || module == Module.AUTOGG || module == Module.ANTIAFK || module == Module.DURABILITYALERT
                 || module == Module.ARMORMANAGER || module == Module.CHESTSTEALER
@@ -1162,7 +1186,9 @@ public class ClickGui extends Screen {
         if (button != 0)
             return settings == Module.AUTOCRYSTAL || settings == Module.AUTOPOTION
                     || settings == Module.INVENTORYMANAGER || settings == Module.EFFECTSHUD
-                    || settings == Module.WAYPOINTS;
+                    || settings == Module.WAYPOINTS || settings == Module.STUNSLAM
+                    || settings == Module.BREACHSWAP || settings == Module.PEARLCATCH
+                    || settings == Module.LUNGESWAP;
         if (settings == Module.AUTOCRYSTAL) {
             int direction = compactAdjustDirection(mx, my, x, y + 54);
             if (direction != 0) Config.crystalRange = clamp(Config.crystalRange + direction * 0.5f, 2f, 8f);
@@ -1180,6 +1206,36 @@ public class ClickGui extends Screen {
                         ? "lowest_health" : "nearest";
             if (compactToggleClicked(mx, my, x, y + 132)) Config.crystalPlace = !Config.crystalPlace;
             if (compactToggleClicked(mx, my, x + 148, y + 132)) Config.crystalBreak = !Config.crystalBreak;
+            Config.save();
+            return true;
+        }
+        if (settings == Module.STUNSLAM) {
+            int direction = compactAdjustDirection(mx, my, x, y + 54);
+            if (direction != 0) Config.stunSlamRange = clamp(Config.stunSlamRange + direction * 0.5f, 2f, 6f);
+            direction = compactAdjustDirection(mx, my, x + 148, y + 54);
+            if (direction != 0) Config.stunSlamMinFall = clamp(Config.stunSlamMinFall + direction * 0.5f, 1.5f, 6f);
+            if (compactToggleClicked(mx, my, x, y + 80))
+                Config.stunSlamDisableShield = !Config.stunSlamDisableShield;
+            Config.save();
+            return true;
+        }
+        if (settings == Module.BREACHSWAP) {
+            int direction = compactAdjustDirection(mx, my, x, y + 54);
+            if (direction != 0) Config.breachSwapRange = clamp(Config.breachSwapRange + direction * 0.5f, 2f, 6f);
+            Config.save();
+            return true;
+        }
+        if (settings == Module.PEARLCATCH) {
+            int direction = compactAdjustDirection(mx, my, x, y + 54);
+            if (direction != 0) Config.pearlCatchDelay = clamp(Config.pearlCatchDelay + direction, 1, 10);
+            if (in(mx, my, x + 220, y + 78, 28, 20))
+                Config.pearlCatchMode = Config.pearlCatchMode.equals("up") ? "diagonal" : "up";
+            Config.save();
+            return true;
+        }
+        if (settings == Module.LUNGESWAP) {
+            int direction = compactAdjustDirection(mx, my, x, y + 54);
+            if (direction != 0) Config.lungeSwapRange = clamp(Config.lungeSwapRange + direction * 0.5f, 2f, 6f);
             Config.save();
             return true;
         }
