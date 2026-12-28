@@ -84,15 +84,21 @@ public class Esp {
             Vec3d at = e.getLerpedPos(tp);
             Box b = e.getBoundingBox().offset(at.subtract(e.getEntityPos()));
             if (players && e instanceof PlayerEntity p && (p != mc.player || free)) {
-                if (Module.PLAYERESP.enabled) box(b, Module.PLAYERESP.color);
-                if (Module.TRACERS.enabled && p != mc.player)
-                    GizmoDrawing.line(eye.add(dir), b.getCenter(), Module.TRACERS.color, 1.5f).ignoreOcclusion();
-                if (Module.NAMETAGS.enabled) {
-                    String name = p == mc.player && Module.NAMEPROTECT.enabled ? Config.fakeName : p.getName().getString();
+                boolean friend = FriendsManager.isFriend(p);
+                if (Module.PLAYERESP.enabled && (!friend || Config.playerEspShowFriends))
+                    box(b, friend ? 0xFF55FF77 : Module.PLAYERESP.color);
+                if (Module.TRACERS.enabled && p != mc.player && (!friend || Config.tracersShowFriends))
+                    GizmoDrawing.line(eye.add(dir), b.getCenter(),
+                            friend ? 0xFF55FF77 : Module.TRACERS.color, 1.5f).ignoreOcclusion();
+                if (Module.NAMETAGS.enabled && (!friend || Config.nametagsShowFriends)) {
+                    String name = p == mc.player && Module.NAMEPROTECT.enabled
+                            ? Config.fakeName : p.getGameProfile().name();
+                    if (friend) name += " [Friend]";
                     String held = p.getMainHandStack().isEmpty() ? "" : " | " + p.getMainHandStack().getName().getString();
                     float scale = (float) Math.max(0.5, eye.distanceTo(at) / 20);
                     label(name + " | " + Math.round(p.getHealth() + p.getAbsorptionAmount()) + " HP | "
-                            + Math.round(mc.player.distanceTo(p)) + "m" + held, at.add(0, p.getHeight() + 0.9, 0), 0xFFFFFF55, scale);
+                            + Math.round(mc.player.distanceTo(p)) + "m" + held,
+                            at.add(0, p.getHeight() + 0.9, 0), friend ? 0xFF55FF77 : 0xFFFFFF55, scale);
                 }
             } else if (items && e instanceof ItemEntity item) {
                 box(b, Module.ITEMESP.color);

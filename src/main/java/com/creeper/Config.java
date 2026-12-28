@@ -9,6 +9,8 @@ import java.util.*;
 public class Config {
     public static String fakeName = "Creeper";
     public static boolean playersOnly = false;
+    public static boolean playerEspShowFriends = true, nametagsShowFriends = true;
+    public static boolean tracersShowFriends = true, reachDisplayShowFriends = true;
     public static int totemHealth = 8;
     public static int eatHunger = 16;
     public static int shieldHealth = 10;
@@ -122,7 +124,9 @@ public class Config {
 
     private static class Data {
         Integer schemaVersion;
-        String fakeName; boolean playersOnly; Boolean potionBuffs, crystalPlace, crystalBreak;
+        String fakeName; boolean playersOnly;
+        Boolean playerEspShowFriends, nametagsShowFriends, tracersShowFriends, reachDisplayShowFriends;
+        Boolean potionBuffs, crystalPlace, crystalBreak;
         int totemHealth, eatHunger, shieldHealth, potionHealth, potionDelay, zoomMultiplier, crystalDelay;
         Float crystalRange, crystalMinDamage, crystalMaxSelfDamage;
         String crystalTargetPriority;
@@ -131,6 +135,7 @@ public class Config {
         Set<String> blocks, mineBlocks, enabled; Map<String, Integer> keys; List<WaypointManager.Waypoint> waypoints;
         Set<String> potionEffects, potionIgnore, inventoryIgnore;
         List<String> potionPriority, inventoryPriority;
+        List<FriendsManager.Friend> friends;
         Map<Integer, String> inventorySlots;
         Boolean inventoryUseMainInventory, inventorySortToolTier, inventorySortStacks;
         Integer effectsHudX, effectsHudY, effectsHudTextSize, effectsHudColor;
@@ -210,8 +215,14 @@ public class Config {
 
     private static Data snapshot() {
         Data d = new Data();
-        d.schemaVersion = 5;
-        d.fakeName = fakeName; d.playersOnly = playersOnly; d.totemHealth = totemHealth;
+        d.schemaVersion = 6;
+        d.fakeName = fakeName; d.playersOnly = playersOnly;
+        d.playerEspShowFriends = playerEspShowFriends;
+        d.nametagsShowFriends = nametagsShowFriends;
+        d.tracersShowFriends = tracersShowFriends;
+        d.reachDisplayShowFriends = reachDisplayShowFriends;
+        d.friends = FriendsManager.list();
+        d.totemHealth = totemHealth;
         d.eatHunger = eatHunger; d.shieldHealth = shieldHealth; d.potionHealth = potionHealth;
         d.potionBuffs = potionBuffs; d.zoomMultiplier = zoomMultiplier; d.blocks = new HashSet<>(blocks);
         d.potionDelay = potionDelay; d.potionEffects = new TreeSet<>(potionEffects);
@@ -269,12 +280,17 @@ public class Config {
 
     private static void apply(Data d) {
         if (d == null) throw new IllegalArgumentException("Profile has no configuration data");
-        if (d.schemaVersion != null && d.schemaVersion > 5)
+        if (d.schemaVersion != null && d.schemaVersion > 6)
             throw new IllegalArgumentException("Configuration was created by a newer CreeperClient version.");
         boolean wasFreecamEnabled = Module.FREECAM.enabled;
         boolean wasFullbrightEnabled = Module.FULLBRIGHT.enabled;
         if (d.fakeName != null) fakeName = d.fakeName;
         playersOnly = d.playersOnly;
+        if (d.playerEspShowFriends != null) playerEspShowFriends = d.playerEspShowFriends;
+        if (d.nametagsShowFriends != null) nametagsShowFriends = d.nametagsShowFriends;
+        if (d.tracersShowFriends != null) tracersShowFriends = d.tracersShowFriends;
+        if (d.reachDisplayShowFriends != null) reachDisplayShowFriends = d.reachDisplayShowFriends;
+        if (d.friends != null) FriendsManager.replaceFromConfig(d.friends);
         if (d.totemHealth > 0) totemHealth = Math.max(1, Math.min(20, d.totemHealth));
         if (d.eatHunger > 0) eatHunger = Math.max(1, Math.min(20, d.eatHunger));
         if (d.shieldHealth > 0) shieldHealth = Math.max(1, Math.min(20, d.shieldHealth));
@@ -636,13 +652,17 @@ public class Config {
 
     public static void saveProfile(String name) throws java.io.IOException {
         Files.createDirectories(PROFILES);
-        Files.writeString(profilePath(name), new Gson().toJson(snapshot()), StandardOpenOption.CREATE_NEW);
+        Data profile = snapshot();
+        profile.friends = null;
+        Files.writeString(profilePath(name), new Gson().toJson(profile), StandardOpenOption.CREATE_NEW);
     }
 
     public static void loadProfile(String name) throws java.io.IOException {
         Data d = new Gson().fromJson(Files.readString(profilePath(name)), Data.class);
+        if (d == null) throw new java.io.IOException("Profile is invalid.");
         Data previous = snapshot();
         try {
+            d.friends = previous.friends;
             apply(d);
             saveStrict();
         } catch (RuntimeException | java.io.IOException e) {
@@ -658,6 +678,7 @@ public class Config {
         if (saved == null) throw new java.io.IOException("Profile is invalid.");
         Set<String> keys = new TreeSet<>(current.keySet());
         keys.addAll(saved.keySet());
+        keys.remove("friends");
         return keys.stream().filter(key -> !Objects.equals(current.get(key), saved.get(key))).toList();
     }
 
@@ -856,6 +877,10 @@ public class Config {
 
     private static List<String> moduleSettingsFields(Module module) {
         if (module == Module.TRIGGER) return List.of("playersOnly");
+        if (module == Module.PLAYERESP) return List.of("playerEspShowFriends");
+        if (module == Module.NAMETAGS) return List.of("nametagsShowFriends");
+        if (module == Module.TRACERS) return List.of("tracersShowFriends");
+        if (module == Module.REACHDISPLAY) return List.of("reachDisplayShowFriends");
         if (module == Module.AUTOTOTEM) return List.of("totemHealth");
         if (module == Module.AUTOSHIELD) return List.of("shieldHealth", "shieldRange");
         if (module == Module.AUTOPOTION) return List.of("potionHealth", "potionBuffs", "potionDelay",
@@ -1083,6 +1108,7 @@ public class Config {
         ModuleDependencyManager.resetDefaults();
         fakeName = "Creeper";
         playersOnly = false;
+        playerEspShowFriends = nametagsShowFriends = tracersShowFriends = reachDisplayShowFriends = true;
         totemHealth = 8;
         eatHunger = 16;
         shieldHealth = 10;
@@ -1160,6 +1186,10 @@ public class Config {
         String hudElement = moduleHudElement(module);
         if (hudElement != null) hudElements.remove(hudElement);
         if (module == Module.TRIGGER) playersOnly = false;
+        else if (module == Module.PLAYERESP) playerEspShowFriends = true;
+        else if (module == Module.NAMETAGS) nametagsShowFriends = true;
+        else if (module == Module.TRACERS) tracersShowFriends = true;
+        else if (module == Module.REACHDISPLAY) reachDisplayShowFriends = true;
         else if (module == Module.AUTOTOTEM) totemHealth = 8;
         else if (module == Module.AUTOSHIELD) { shieldHealth = 10; shieldRange = 4.5f; }
         else if (module == Module.AUTOPOTION) { potionHealth = 8; potionBuffs = true; resetPotionSettings(); }
@@ -1292,15 +1322,16 @@ public class Config {
                 try {
                     Data startup = new Gson().fromJson(Files.readString(profilePath(startupProfile)), Data.class);
                     String selectedStartup = startupProfile;
+                    startup.friends = data.friends == null ? FriendsManager.list() : data.friends;
                     apply(startup);
                     startupProfile = selectedStartup;
-                    if (startup.schemaVersion == null || startup.schemaVersion < 5) save();
+                    if (startup.schemaVersion == null || startup.schemaVersion < 6) save();
                 } catch (Exception e) {
                     apply(data);
                     Creeper.LOGGER.warn("Could not load startup profile " + startupProfile, e);
                 }
             }
-            if (data.schemaVersion == null || data.schemaVersion < 5) save();
+            if (data.schemaVersion == null || data.schemaVersion < 6) save();
         } catch (Exception e) {
             if (e instanceof IllegalArgumentException
                     && e.getMessage() != null && e.getMessage().contains("newer CreeperClient version")) {

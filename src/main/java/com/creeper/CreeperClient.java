@@ -76,6 +76,7 @@ public class CreeperClient implements ClientModInitializer {
     }
 
     private void tick(MinecraftClient mc) {
+        FriendsManager.tick(mc);
         boolean open = pressed(mc, GLFW.GLFW_KEY_RIGHT_SHIFT);
         HudRenderer.tick(mc);
         if (mc.player == null || mc.world == null) return;
@@ -137,6 +138,7 @@ public class CreeperClient implements ClientModInitializer {
         if (Module.TRIGGER.enabled && mc.crosshairTarget instanceof EntityHitResult hit
                 && hit.getEntity() instanceof LivingEntity target && target.isAlive()
                 && (!Config.playersOnly || target instanceof PlayerEntity)
+                && (!(target instanceof PlayerEntity targetPlayer) || !FriendsManager.isFriend(targetPlayer))
                 && !p.isUsingItem() && p.getAttackCooldownProgress(0f) >= 1f) {
             mc.interactionManager.attackEntity(p, target);
             p.swingHand(Hand.MAIN_HAND);
@@ -233,7 +235,8 @@ public class CreeperClient implements ClientModInitializer {
         if (shieldRetryCooldown > 0) shieldRetryCooldown--;
         boolean threatened = Module.AUTOSHIELD.enabled && mc.currentScreen == null
                 && mc.world.getEntitiesByClass(LivingEntity.class, player.getBoundingBox().expand(Config.shieldRange),
-                entity -> entity != player && entity.isAlive() && entity.getAttacking() == player).size() > 0;
+                entity -> entity != player && entity.isAlive() && entity.getAttacking() == player
+                        && (!(entity instanceof PlayerEntity attacker) || !FriendsManager.isFriend(attacker))).size() > 0;
         if (Module.AUTOSHIELD.enabled && player.getHealth() <= Config.shieldHealth) threatened = true;
         if (!threatened) {
             if (shieldUsing && player.isUsingItem() && player.getActiveItem().isOf(Items.SHIELD)) player.stopUsingItem();
@@ -353,6 +356,7 @@ public class CreeperClient implements ClientModInitializer {
         double best = Double.MAX_VALUE;
         for (LivingEntity candidate : mc.world.getEntitiesByClass(LivingEntity.class,
                 player.getBoundingBox().expand(Config.aimRange), entity -> entity != player && entity.isAlive()
+                        && (!(entity instanceof PlayerEntity targetPlayer) || !FriendsManager.isFriend(targetPlayer))
                         && (!Config.aimPlayersOnly || entity instanceof PlayerEntity) && player.canSee(entity))) {
             double dx = candidate.getX() - player.getX();
             double dz = candidate.getZ() - player.getZ();

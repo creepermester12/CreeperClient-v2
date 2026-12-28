@@ -67,13 +67,17 @@ final class AutoCrystal {
         PlayerEntity target = chooseTarget(mc, player);
         if (target == null) return;
         double rangeSquared = Config.crystalRange * Config.crystalRange;
+        List<PlayerEntity> friends = mc.world.getEntitiesByClass(PlayerEntity.class,
+                player.getBoundingBox().expand(Config.crystalRange + DAMAGE_RADIUS + 1),
+                FriendsManager::isFriend);
 
         if (Config.crystalBreak) {
             EndCrystalEntity crystal = mc.world.getEntitiesByClass(EndCrystalEntity.class,
                             player.getBoundingBox().expand(Config.crystalRange),
                             candidate -> candidate.isAlive() && player.squaredDistanceTo(candidate) <= rangeSquared)
                     .stream()
-                    .filter(candidate -> safeDamage(candidate.getEntityPos(), player, target))
+                    .filter(candidate -> noFriendInBlastRange(friends, candidate.getEntityPos())
+                            && safeDamage(candidate.getEntityPos(), player, target))
                     .max(Comparator.comparingDouble(candidate -> estimateDamage(candidate.getEntityPos(), target)))
                     .orElse(null);
             if (crystal != null) {
@@ -84,13 +88,14 @@ final class AutoCrystal {
             }
         }
 
-        if (Config.crystalPlace) placeBestCrystal(mc, player, target, rangeSquared);
+        if (Config.crystalPlace) placeBestCrystal(mc, player, target, rangeSquared, friends);
     }
 
     private static PlayerEntity chooseTarget(MinecraftClient mc, PlayerEntity player) {
         return mc.world.getEntitiesByClass(PlayerEntity.class, player.getBoundingBox().expand(Config.crystalRange),
                         candidate -> candidate != player && candidate.isAlive() && !candidate.isSpectator()
                                 && !candidate.isCreative() && candidate.canTakeDamage()
+                                && !FriendsManager.isFriend(candidate)
                                 && player.squaredDistanceTo(candidate) <= Config.crystalRange * Config.crystalRange)
                 .stream()
                 .min(Comparator.comparingDouble(candidate -> Config.crystalTargetPriority.equals("lowest_health")
@@ -99,7 +104,7 @@ final class AutoCrystal {
     }
 
     private static void placeBestCrystal(MinecraftClient mc, ClientPlayerEntity player, PlayerEntity target,
-                                         double rangeSquared) {
+                                         double rangeSquared, List<PlayerEntity> friends) {
         var inventory = player.getInventory();
         int sourceSlot = -1;
         for (int slot = 0; slot < 9; slot++)
@@ -130,6 +135,7 @@ final class AutoCrystal {
                     BlockPos base = new BlockPos(x, y, z);
                     Vec3d explosionPos = new Vec3d(x + 0.5, y + 1.0, z + 0.5);
                     if (!validCrystalBase(mc, base) || player.squaredDistanceTo(explosionPos) > rangeSquared) continue;
+                    if (!noFriendInBlastRange(friends, explosionPos)) continue;
                     float targetDamage = estimateDamage(explosionPos, target);
                     if (targetDamage < Config.crystalMinDamage) continue;
                     float selfDamage = estimateDamage(explosionPos, player);
@@ -186,6 +192,12 @@ final class AutoCrystal {
         return targetDamage >= Config.crystalMinDamage
                 && selfDamage <= Config.crystalMaxSelfDamage
                 && selfDamage < player.getHealth();
+    }
+
+    private static boolean noFriendInBlastRange(List<PlayerEntity> friends, Vec3d position) {
+        double radiusSquared = DAMAGE_RADIUS * DAMAGE_RADIUS;
+        return friends.stream().noneMatch(friend ->
+                friend.getEntityPos().squaredDistanceTo(position) <= radiusSquared);
     }
 
     private static float estimateDamage(Vec3d position, PlayerEntity entity) {

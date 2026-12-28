@@ -153,7 +153,10 @@ public final class HudRenderer {
                     preview);
         }
         if (shown(Module.REACHDISPLAY, preview)) {
-            String value = client.crosshairTarget instanceof EntityHitResult hit
+            boolean hiddenFriend = client.crosshairTarget instanceof EntityHitResult hit
+                    && hit.getEntity() instanceof PlayerEntity target && FriendsManager.isFriend(target)
+                    && !Config.reachDisplayShowFriends;
+            String value = client.crosshairTarget instanceof EntityHitResult hit && !hiddenFriend
                     ? String.format(Locale.ROOT, "Reach: %.2f", player.distanceTo(hit.getEntity())) : "Reach: --";
             drawLines(context, "ReachDisplay", Config.getHudSettings("ReachDisplay"),
                     List.of(value), preview);

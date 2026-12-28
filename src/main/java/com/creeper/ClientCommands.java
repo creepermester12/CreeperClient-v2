@@ -45,6 +45,14 @@ public final class ClientCommands {
                         .forEach(builder::suggest);
                 return builder.buildFuture();
             };
+    private static final SuggestionProvider<FabricClientCommandSource> FRIEND_SUGGESTIONS =
+            (context, builder) -> {
+                String query = builder.getRemaining().toLowerCase(Locale.ROOT);
+                FriendsManager.list().stream().map(friend -> friend.username)
+                        .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(query))
+                        .forEach(builder::suggest);
+                return builder.buildFuture();
+            };
     private static final SuggestionProvider<FabricClientCommandSource> SETTING_SUGGESTIONS =
             (context, builder) -> {
                 List.of("totemHealth", "potionHealth", "potionDelay", "crystalRange", "crystalMinDamage",
@@ -92,6 +100,20 @@ public final class ClientCommands {
                 .then(ClientCommandManager.literal("info").executes(context -> info(context.getSource())))
                 .then(ClientCommandManager.literal("save").executes(context -> save(context.getSource())))
                 .then(ClientCommandManager.literal("export").executes(context -> export(context.getSource())))
+                .then(ClientCommandManager.literal("friend")
+                        .then(ClientCommandManager.literal("add")
+                                .then(ClientCommandManager.argument("username", StringArgumentType.word())
+                                        .executes(context -> addFriend(context.getSource(),
+                                                StringArgumentType.getString(context, "username")))))
+                        .then(ClientCommandManager.literal("remove")
+                                .then(ClientCommandManager.argument("username", StringArgumentType.word())
+                                        .suggests(FRIEND_SUGGESTIONS)
+                                        .executes(context -> removeFriend(context.getSource(),
+                                                StringArgumentType.getString(context, "username")))))
+                        .then(ClientCommandManager.literal("list")
+                                .executes(context -> listFriends(context.getSource())))
+                        .then(ClientCommandManager.literal("clear")
+                                .executes(context -> clearFriends(context.getSource()))))
                 .then(ClientCommandManager.literal("profile")
                         .then(ClientCommandManager.literal("list").executes(context -> listProfiles(context.getSource())))
                         .then(ClientCommandManager.literal("save")
@@ -131,9 +153,81 @@ public final class ClientCommands {
     private static int help(FabricClientCommandSource source) {
         source.sendFeedback(Text.literal("/creeper module <name> toggle|on|off"));
         source.sendFeedback(Text.literal("/creeper module <name> setting <setting> <value>"));
+        source.sendFeedback(Text.literal("/creeper friend add|remove|list|clear"));
         source.sendFeedback(Text.literal("/creeper profile list|save|load|quick; /creeper waypoint list|add|delete"));
         source.sendFeedback(Text.literal("/creeper save|export|modules|info|dependencies"));
         return 1;
+    }
+
+    private static int addFriend(FabricClientCommandSource source, String username) {
+        if (!FriendsManager.isValidUsername(username)) {
+            source.sendError(Text.literal("Minecraft usernames must be 3-16 letters, numbers, or underscores."));
+            return 0;
+        }
+        try {
+            if (!FriendsManager.add(username)) {
+                source.sendError(Text.literal(username + " is already in your friends list."));
+                return 0;
+            }
+            source.sendFeedback(Text.literal("Added " + username + " to your friends list."));
+            return 1;
+        } catch (IOException | IllegalArgumentException e) {
+            source.sendError(Text.literal("Could not add friend: " + e.getMessage()));
+            Creeper.LOGGER.warn("Could not add friend from command", e);
+            return 0;
+        }
+    }
+
+    private static int removeFriend(FabricClientCommandSource source, String username) {
+        if (!FriendsManager.isValidUsername(username)) {
+            source.sendError(Text.literal("Minecraft usernames must be 3-16 letters, numbers, or underscores."));
+            return 0;
+        }
+        try {
+            if (!FriendsManager.remove(username)) {
+                source.sendError(Text.literal("No friend named " + username + " was found."));
+                return 0;
+            }
+            source.sendFeedback(Text.literal("Removed " + username + " from your friends list."));
+            return 1;
+        } catch (IOException e) {
+            source.sendError(Text.literal("Could not save friend removal: " + e.getMessage()));
+            Creeper.LOGGER.warn("Could not remove friend from command", e);
+            return 0;
+        }
+    }
+
+    private static int listFriends(FabricClientCommandSource source) {
+        List<FriendsManager.Friend> friends = FriendsManager.list();
+        if (friends.isEmpty()) {
+            source.sendFeedback(Text.literal("Your friends list is empty."));
+            return 1;
+        }
+        source.sendFeedback(Text.literal("Friends (" + friends.size() + "):"));
+        for (FriendsManager.Friend friend : friends) {
+            String status = switch (FriendsManager.onlineStatus(friend)) {
+                case ONLINE -> "Online";
+                case OFFLINE -> "Offline";
+                case UNKNOWN -> "Status unavailable";
+            };
+            source.sendFeedback(Text.literal(friend.username + " - " + status));
+        }
+        return 1;
+    }
+
+    private static int clearFriends(FabricClientCommandSource source) {
+        try {
+            if (!FriendsManager.clear()) {
+                source.sendFeedback(Text.literal("Your friends list is already empty."));
+                return 1;
+            }
+            source.sendFeedback(Text.literal("Cleared your friends list."));
+            return 1;
+        } catch (IOException e) {
+            source.sendError(Text.literal("Could not save cleared friends list: " + e.getMessage()));
+            Creeper.LOGGER.warn("Could not clear friends from command", e);
+            return 0;
+        }
     }
 
     private static int setModule(FabricClientCommandSource source, String name, String requestedState) {

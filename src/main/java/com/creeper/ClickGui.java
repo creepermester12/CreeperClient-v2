@@ -157,21 +157,23 @@ public class ClickGui extends Screen {
         text(c, "Profiles", x + W - 53, y + 9, 0xFFFFFFFF);
         c.fill(x + W - 12, y + panelHeight() - 12, x + W, y + panelHeight(), Config.guiAccentColor);
 
-        int ty = y + 32;
+        int ty = y + 30;
         float transition = Math.min(1f, (System.currentTimeMillis() - categoryAnimationAt) / 180f);
         int activeTabColor = blendColor(0xE02E7D32, Config.guiAccentColor, transition);
         for (Module.Category cat : orderedCategories()) {
             boolean sel = cat == tab;
-            c.fill(x + 4, ty, x + 86, ty + 24, sel ? activeTabColor
-                    : in(mx, my, x + 4, ty, 82, 24) ? 0xC0444444 : 0xA0111111);
-            c.drawItem(new ItemStack(cat.icon), x + 8, ty + 4);
-            text(c, cat.title, x + 30, ty + 8, 0xFFFFFFFF);
-            ty += 28;
+            c.fill(x + 4, ty, x + 86, ty + 22, sel ? activeTabColor
+                    : in(mx, my, x + 4, ty, 82, 22) ? 0xC0444444 : 0xA0111111);
+            c.drawItem(new ItemStack(cat.icon), x + 8, ty + 3);
+            text(c, cat.title, x + 30, ty + 7, 0xFFFFFFFF);
+            ty += 25;
         }
-        c.fill(x + 4, y + 204, x + 86, y + 224, favoritesTab ? Config.guiAccentColor : 0xA0111111);
-        text(c, "Favorites", x + 10, y + 210, 0xFFFFFFFF);
-        c.fill(x + 4, y + 228, x + 86, y + 248, recentTab ? Config.guiAccentColor : 0xA0111111);
-        text(c, "Recent", x + 10, y + 234, 0xFFFFFFFF);
+        c.fill(x + 4, y + 184, x + 86, y + 204, favoritesTab ? Config.guiAccentColor : 0xA0111111);
+        text(c, "Favorites", x + 10, y + 190, 0xFFFFFFFF);
+        c.fill(x + 4, y + 206, x + 86, y + 226, recentTab ? Config.guiAccentColor : 0xA0111111);
+        text(c, "Recent", x + 10, y + 212, 0xFFFFFFFF);
+        c.fill(x + 4, y + 230, x + 86, y + 250, 0xA0111111);
+        text(c, "Friends", x + 10, y + 236, 0xFF6BFF75);
 
         if (profileScreen) renderProfiles(c, mx, my);
         else if (picking) renderPicker(c, mx, my);
@@ -349,6 +351,18 @@ public class ClickGui extends Screen {
             text(c, "Target priority: " + Config.aimPriority, x, y + 122, 0xFFCCCCCC);
             settingButton(c, mx, my, x + 220, y + 116, "Cycle");
             settingToggle(c, mx, my, x, y + 140, "Players only", Config.aimPlayersOnly);
+        } else if (settings == Module.PLAYERESP) {
+            settingToggle(c, mx, my, x, y + 54, "Show friends", Config.playerEspShowFriends);
+            text(c, "Friends are highlighted green.", x, y + 82, 0xFFAAAAAA);
+        } else if (settings == Module.NAMETAGS) {
+            settingToggle(c, mx, my, x, y + 54, "Show friends", Config.nametagsShowFriends);
+            text(c, "Friends receive a green [Friend] label.", x, y + 82, 0xFFAAAAAA);
+        } else if (settings == Module.TRACERS) {
+            settingToggle(c, mx, my, x, y + 54, "Show friends", Config.tracersShowFriends);
+            text(c, "Friend tracers use green.", x, y + 82, 0xFFAAAAAA);
+        } else if (settings == Module.REACHDISPLAY) {
+            settingToggle(c, mx, my, x, y + 54, "Show friends", Config.reachDisplayShowFriends);
+            text(c, "Hide reach data while targeting a friend.", x, y + 82, 0xFFAAAAAA);
         } else if (settings == Module.AUTOMINE) {
             text(c, Config.mineBlocks.size() + " block types selected", x, y + 58, 0xFFFFFFFF);
             text(c, "Click to choose blocks", x, y + 76, 0xFFAAAAAA);
@@ -430,6 +444,8 @@ public class ClickGui extends Screen {
 
     private boolean hasResettableSettings(Module module) {
         return module == Module.TRIGGER || module == Module.AUTOTOTEM || module == Module.AUTOSHIELD
+                || module == Module.PLAYERESP || module == Module.NAMETAGS || module == Module.TRACERS
+                || module == Module.REACHDISPLAY
                 || module == Module.AUTOPOTION || module == Module.AUTOEAT || module == Module.AIMASSIST
                 || module == Module.AUTOMINE || module == Module.ZOOM || module == Module.NAMEPROTECT
                 || module == Module.BLOCKESP || module == Module.ELYTRAFLY || module == Module.AUTOCRYSTAL
@@ -689,21 +705,29 @@ public class ClickGui extends Screen {
             Config.save();
             return true;
         }
-        if (in(mx, my, x + 4, y + 204, 82, 20)) {
+        if (in(mx, my, x + 4, y + 184, 82, 20)) {
             favoritesTab = true;
             recentTab = false;
             moduleScroll = 0;
             return true;
         }
-        if (in(mx, my, x + 4, y + 228, 82, 20)) {
+        if (in(mx, my, x + 4, y + 206, 82, 20)) {
             recentTab = true;
             favoritesTab = false;
             moduleScroll = 0;
             return true;
         }
-        int ty = y + 32;
+        if (in(mx, my, x + 4, y + 230, 82, 20)) {
+            settings = null;
+            profileScreen = false;
+            picking = naming = false;
+            favoritesTab = recentTab = false;
+            MinecraftClient.getInstance().setScreen(new FriendsScreen(this));
+            return true;
+        }
+        int ty = y + 30;
         for (Module.Category cat : orderedCategories()) {
-            if (in(mx, my, x + 4, ty, 82, 24)) {
+            if (in(mx, my, x + 4, ty, 82, 22)) {
                 if (button == 1 || button == 2) {
                     int index = Config.categoryOrder.indexOf(cat.title);
                     int next = clamp(index + (button == 1 ? -1 : 1), 0, Config.categoryOrder.size() - 1);
@@ -727,7 +751,7 @@ public class ClickGui extends Screen {
                 autoGgPhraseEditing = autoGgMessageEditing = false;
                 return true;
             }
-            ty += 28;
+            ty += 25;
         }
         if (in(mx, my, x + W - 58, y + 4, 53, 18)) {
             if (button == 1) {
@@ -979,6 +1003,18 @@ public class ClickGui extends Screen {
             if (handleExtendedSettingsClick(mx, my, button, sx, sy)) return true;
             if (settings == Module.TRIGGER && in(mx, my, sx, sy + 54, 280, 20)) {
                 Config.playersOnly = !Config.playersOnly;
+                Config.save();
+            } else if (settings == Module.PLAYERESP && in(mx, my, sx, sy + 54, 280, 20)) {
+                Config.playerEspShowFriends = !Config.playerEspShowFriends;
+                Config.save();
+            } else if (settings == Module.NAMETAGS && in(mx, my, sx, sy + 54, 280, 20)) {
+                Config.nametagsShowFriends = !Config.nametagsShowFriends;
+                Config.save();
+            } else if (settings == Module.TRACERS && in(mx, my, sx, sy + 54, 280, 20)) {
+                Config.tracersShowFriends = !Config.tracersShowFriends;
+                Config.save();
+            } else if (settings == Module.REACHDISPLAY && in(mx, my, sx, sy + 54, 280, 20)) {
+                Config.reachDisplayShowFriends = !Config.reachDisplayShowFriends;
                 Config.save();
             } else if (settings == Module.AUTOTOTEM && in(mx, my, sx + 220, sy + 54, 60, 20)) {
                 Config.totemHealth = Math.max(1, Math.min(20, Config.totemHealth + (mx < sx + 252 ? -1 : 1)));
