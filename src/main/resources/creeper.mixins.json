@@ -11,6 +11,7 @@
   "client": [
     "CameraMixin",
     "ChatTweaksMixin",
+    "ClientPlayerInteractionManagerMixin",
     "EntityMixin",
     "KeyboardInputMixin",
     "MouseMixin",

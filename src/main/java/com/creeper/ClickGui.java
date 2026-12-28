@@ -332,14 +332,15 @@ public class ClickGui extends Screen {
             compactToggle(c, mx, my, x, y + 132, "Place", Config.crystalPlace);
             compactToggle(c, mx, my, x + 148, y + 132, "Break", Config.crystalBreak);
         } else if (settings == Module.STUNSLAM) {
-            compactAdjust(c, mx, my, x, y + 54, "Range", String.format("%.1f", Config.stunSlamRange));
-            compactAdjust(c, mx, my, x + 148, y + 54, "Fall", String.format("%.1f", Config.stunSlamMinFall));
-            compactToggle(c, mx, my, x, y + 80, "Break shields with axe", Config.stunSlamDisableShield);
-            text(c, "Use attack while descending; needs a hotbar axe and mace.", x, y + 110, 0xFFAAAAAA);
+            settingAdjust(c, mx, my, x, y + 54, "Fall Distance",
+                    String.format("%.1f blocks", Config.stunSlamMinFall));
+            settingAdjust(c, mx, my, x, y + 80, "Swap Back After",
+                    Config.stunSlamSwapBackAfterMs + " ms");
         } else if (settings == Module.BREACHSWAP) {
             compactAdjust(c, mx, my, x, y + 54, "Range", String.format("%.1f", Config.breachSwapRange));
-            text(c, "Requires a Breach-enchanted mace and sword/axe in hand.", x, y + 82, 0xFFAAAAAA);
-            text(c, "Uses vanilla cooldown and ordered selected-slot packets.", x, y + 98, 0xFFAAAAAA);
+            compactAdjust(c, mx, my, x + 148, y + 54, "Wait", Config.breachSwapTimeout + "t");
+            text(c, "Needs a Breach mace and sword/axe; waits with mace selected.", x, y + 82, 0xFFAAAAAA);
+            text(c, "Uses vanilla cooldown and restores after one attack.", x, y + 98, 0xFFAAAAAA);
         } else if (settings == Module.PEARLCATCH) {
             compactAdjust(c, mx, my, x, y + 54, "Delay", Config.pearlCatchDelay + "t");
             text(c, "Push mode: " + (Config.pearlCatchMode.equals("up") ? "Up" : "Diagonal"), x, y + 86, 0xFFFFFFFF);
@@ -1210,18 +1211,20 @@ public class ClickGui extends Screen {
             return true;
         }
         if (settings == Module.STUNSLAM) {
-            int direction = compactAdjustDirection(mx, my, x, y + 54);
-            if (direction != 0) Config.stunSlamRange = clamp(Config.stunSlamRange + direction * 0.5f, 2f, 6f);
-            direction = compactAdjustDirection(mx, my, x + 148, y + 54);
-            if (direction != 0) Config.stunSlamMinFall = clamp(Config.stunSlamMinFall + direction * 0.5f, 1.5f, 6f);
-            if (compactToggleClicked(mx, my, x, y + 80))
-                Config.stunSlamDisableShield = !Config.stunSlamDisableShield;
+            int direction = settingAdjustDirection(mx, my, x, y + 54);
+            if (direction != 0)
+                Config.stunSlamMinFall = clamp(Config.stunSlamMinFall + direction, 1f, 20f);
+            direction = settingAdjustDirection(mx, my, x, y + 80);
+            if (direction != 0)
+                Config.stunSlamSwapBackAfterMs = clamp(Config.stunSlamSwapBackAfterMs + direction * 50, 50, 1000);
             Config.save();
             return true;
         }
         if (settings == Module.BREACHSWAP) {
             int direction = compactAdjustDirection(mx, my, x, y + 54);
             if (direction != 0) Config.breachSwapRange = clamp(Config.breachSwapRange + direction * 0.5f, 2f, 6f);
+            direction = compactAdjustDirection(mx, my, x + 148, y + 54);
+            if (direction != 0) Config.breachSwapTimeout = clamp(Config.breachSwapTimeout + direction * 5, 10, 100);
             Config.save();
             return true;
         }
@@ -1412,6 +1415,12 @@ public class ClickGui extends Screen {
     private int compactAdjustDirection(double mx, double my, int x, int y) {
         if (in(mx, my, x + 90, y, 28, 20)) return -1;
         if (in(mx, my, x + 118, y, 28, 20)) return 1;
+        return 0;
+    }
+
+    private int settingAdjustDirection(double mx, double my, int x, int y) {
+        if (in(mx, my, x + 220, y, 28, 20)) return -1;
+        if (in(mx, my, x + 252, y, 28, 20)) return 1;
         return 0;
     }
 

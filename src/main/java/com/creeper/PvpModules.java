@@ -4,6 +4,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
 import net.minecraft.item.ItemStack;
@@ -12,22 +14,37 @@ import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.tag.ItemTags;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-final class PvpModules {
+public final class PvpModules {
+    private static final float STUN_SLAM_RANGE = 4.5f;
     private static RegistryEntry<Enchantment> breach;
     private static RegistryEntry<Enchantment> lunge;
     private static boolean enchantmentsResolved;
     private static boolean warnedMissingEnchantments;
     private static final Set<String> warnedMissingItems = new HashSet<>();
-    private static UUID slamTarget;
+    private static final StunSlamFlow stunFlow = new StunSlamFlow();
+    private static LivingEntity stunTarget;
+    private static UUID stunTargetUuid;
+    private static World stunWorld;
+    private static ClientPlayerEntity stunPlayer;
+    private static int stunOriginalSlot = -1;
+    private static int stunMaceSlot = -1;
+    private static final AttackSequence breachSequence = new AttackSequence();
+    private static PlayerEntity breachTarget;
+    private static int breachOriginalSlot = -1;
+    private static int breachMaceSlot = -1;
     private static final Set<UUID> knownPearls = new HashSet<>();
     private static boolean useKeyWasPressed;
     private static boolean pearlPending;
@@ -42,7 +59,15 @@ final class PvpModules {
         enchantmentsResolved = false;
         warnedMissingEnchantments = false;
         warnedMissingItems.clear();
-        slamTarget = null;
+        stunFlow.reset();
+        stunTarget = null;
+        stunTargetUuid = null;
+        stunWorld = null;
+        stunPlayer = null;
+        stunOriginalSlot = stunMaceSlot = -1;
+        breachSequence.reset();
+        breachTarget = null;
+        breachOriginalSlot = breachMaceSlot = -1;
         knownPearls.clear();
         useKeyWasPressed = false;
         pearlPending = false;
@@ -57,7 +82,8 @@ final class PvpModules {
             return;
         }
 
-        if (!Module.STUNSLAM.enabled || player.isOnGround()) slamTarget = null;
+        advanceStunSlam(mc, player);
+        advanceBreachSwap(mc, player);
 
         boolean usePressed = mc.options.useKey.isPressed();
         boolean justPressed = usePressed && !useKeyWasPressed;
@@ -106,16 +132,122 @@ final class PvpModules {
         refreshKnownPearls(mc, player);
     }
 
-    static boolean onPreAttack(MinecraftClient mc, ClientPlayerEntity player, int clickCount) {
-        if (mc.world == null || mc.interactionManager == null || mc.currentScreen != null || player.isUsingItem())
-            return false;
-
-        if (Module.STUNSLAM.enabled) {
-            Boolean handled = handleStunSlam(mc, player);
-            if (handled != null) return handled;
+    static ActionResult onAttackEntity(PlayerEntity player, World world, Hand hand, Entity entity,
+                                       EntityHitResult hitResult) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (!(player instanceof ClientPlayerEntity localPlayer) || mc.player != localPlayer
+                || world != mc.world || !world.isClient() || hand != Hand.MAIN_HAND
+                || !(entity instanceof LivingEntity target) || !Module.STUNSLAM.enabled
+                || stunFlow.active() || breachSequence.active()
+                || !localPlayer.getMainHandStack().isIn(ItemTags.AXES)) return ActionResult.PASS;
+        if (!eligibleStunAttack(mc, localPlayer, target)) {
+            Creeper.LOGGER.info("Stun Slam: axe hit ignored (onGround={}, velocityY={}, fallDistance={}, "
+                            + "minFall={}, distance={}, friend/creative/other checks may also apply)",
+                    localPlayer.isOnGround(), localPlayer.getVelocity().y, localPlayer.fallDistance,
+                    Config.stunSlamMinFall, localPlayer.distanceTo(target));
+            return ActionResult.PASS;
         }
+
+        int maceSlot = findHotbarItem(localPlayer, Items.MACE);
+        if (maceSlot < 0) {
+            warnMissingItem("stun-mace", "Stun Slam: a hotbar mace is required", Module.STUNSLAM);
+            return ActionResult.PASS;
+        }
+        if (!stunFlow.start()) return ActionResult.PASS;
+
+        stunTarget = target;
+        stunTargetUuid = target.getUuid();
+        stunWorld = world;
+        stunPlayer = localPlayer;
+        stunOriginalSlot = localPlayer.getInventory().getSelectedSlot();
+        stunMaceSlot = maceSlot;
+        Creeper.LOGGER.info("Stun Slam: axe attack detected for {} in slot {}",
+                target.getName().getString(), stunOriginalSlot);
+        return ActionResult.PASS;
+    }
+
+    public static void onVanillaAttackIssued(PlayerEntity player, Entity target) {
+        if (stunFlow.phase() != AttackSequence.Phase.WAITING_FOR_ATTACK_CONFIRMATION) return;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (!(player instanceof ClientPlayerEntity localPlayer) || localPlayer != stunPlayer
+                || !(target instanceof LivingEntity livingTarget) || stunTargetUuid == null
+                || !stunTargetUuid.equals(livingTarget.getUuid())) {
+            if (stunPlayer != null)
+                cancelStunSlam(mc, stunPlayer, false, "post-attack hook target/player mismatch");
+            return;
+        }
+
+        if (!stunFlow.confirmAxeAttack()) {
+            cancelStunSlam(mc, localPlayer, false, "could not confirm vanilla axe attack");
+            return;
+        }
+        Creeper.LOGGER.info("Stun Slam: original axe attack confirmed for {}",
+                livingTarget.getName().getString());
+
+        if (!Module.STUNSLAM.enabled || mc.world != stunWorld || !localPlayer.isAlive()
+                || !isStunFalling(localPlayer) || !validStunTarget(mc, localPlayer)
+                || localPlayer.getInventory().getSelectedSlot() != stunOriginalSlot
+                || !localPlayer.getMainHandStack().isIn(ItemTags.AXES)) {
+            cancelStunSlam(mc, localPlayer, true, "target, player, fall, or axe state changed after attack");
+            return;
+        }
+
+        int maceSlot = findHotbarItem(localPlayer, Items.MACE);
+        if (maceSlot < 0) {
+            warnMissingItem("stun-mace", "Stun Slam: a hotbar mace is required", Module.STUNSLAM);
+            cancelStunSlam(mc, localPlayer, true, "mace no longer found in hotbar");
+            return;
+        }
+        stunMaceSlot = maceSlot;
+        Creeper.LOGGER.info("Stun Slam: mace found in hotbar slot {}", maceSlot);
+
+        if (!selectSlot(mc, localPlayer, maceSlot)) {
+            cancelStunSlam(mc, localPlayer, true, "mace slot selection packet failed");
+            return;
+        }
+        boolean selectedMace = localPlayer.getInventory().getSelectedSlot() == maceSlot
+                && localPlayer.getMainHandStack().isOf(Items.MACE);
+        if (!stunFlow.confirmMaceSelected(localPlayer.getInventory().getSelectedSlot(), maceSlot, selectedMace)) {
+            cancelStunSlam(mc, localPlayer, true, "selected slot did not contain the mace");
+            return;
+        }
+        Creeper.LOGGER.info("Stun Slam: mace selected in hotbar slot {}", maceSlot);
+    }
+
+    static boolean onPreAttack(MinecraftClient mc, ClientPlayerEntity player, int clickCount) {
+        if (mc.world == null || mc.interactionManager == null) return false;
+
+        if (stunFlow.active()) {
+            if (!Module.STUNSLAM.enabled || mc.currentScreen != null || player.isUsingItem()
+                    || mc.getNetworkHandler() == null) {
+                cancelStunSlam(mc, player, mc.getNetworkHandler() != null,
+                        !Module.STUNSLAM.enabled ? "module disabled" : "screen, item use, or connection changed");
+                return false;
+            }
+            return true;
+        }
+        if (breachSequence.active()) {
+            if (!Module.BREACHSWAP.enabled || mc.currentScreen != null || player.isUsingItem()
+                    || mc.getNetworkHandler() == null) {
+                cancelBreachSwap(mc, player, mc.getNetworkHandler() != null);
+                return false;
+            }
+            return true;
+        }
+        if (mc.getNetworkHandler() == null || mc.currentScreen != null || player.isUsingItem()) return false;
+        if (clickCount == 0) return false;
+
+        if (Module.STUNSLAM.enabled && mc.crosshairTarget instanceof EntityHitResult hit
+                && hit.getEntity() instanceof LivingEntity target
+                && eligibleStunAttack(mc, player, target)) {
+            int maceSlot = findHotbarItem(player, Items.MACE);
+            if (maceSlot >= 0) return false;
+            warnMissingItem("stun-mace", "Stun Slam: a hotbar mace is required", Module.STUNSLAM);
+        }
+        if (Module.STUNSLAM.enabled && !player.isOnGround()
+                && player.getMainHandStack().isIn(ItemTags.AXES)) return false;
         if (Module.BREACHSWAP.enabled) {
-            Boolean handled = handleBreachSwap(mc, player);
+            Boolean handled = beginBreachSwap(mc, player);
             if (handled != null) return handled;
         }
         if (Module.LUNGESWAP.enabled) {
@@ -125,49 +257,41 @@ final class PvpModules {
         return false;
     }
 
-    private static Boolean handleStunSlam(MinecraftClient mc, ClientPlayerEntity player) {
-        PlayerEntity target = crosshairTarget(mc, player, Config.stunSlamRange);
-        if (target == null) return null;
-        if (FriendsManager.isFriend(target)) return true;
-        if (player.isOnGround() || player.getVelocity().y >= 0.0 || player.fallDistance > 8.0f)
-            return null;
-
-        boolean followingShieldHit = target.getUuid().equals(slamTarget);
-        if (Config.stunSlamDisableShield && target.isBlocking() && !followingShieldHit) {
-            int axeSlot = findHotbarAxe(player);
-            if (axeSlot < 0) {
-                warnMissingItem("stun-axe", "Stun Slam: a hotbar axe is required", Module.STUNSLAM);
-                return null;
-            }
-            if (strikeWithSlot(mc, player, target, axeSlot)) slamTarget = target.getUuid();
-            return true;
-        }
-        if (player.fallDistance < Config.stunSlamMinFall) return true;
-
-        int maceSlot = findHotbarItem(player, Items.MACE);
-        if (maceSlot < 0) {
-            warnMissingItem("stun-mace", "Stun Slam: a hotbar mace is required", Module.STUNSLAM);
-            return null;
-        }
-        if (!player.isGliding() && !player.isTouchingWater()
-                && strikeWithSlot(mc, player, target, maceSlot)) slamTarget = null;
+    private static boolean eligibleStunAttack(MinecraftClient mc, ClientPlayerEntity player,
+                                              LivingEntity target) {
+        if (mc.world == null || mc.currentScreen != null || mc.interactionManager == null
+                || mc.getNetworkHandler() == null || !player.isAlive() || player.isUsingItem()
+                || target == null || target == player || target.isRemoved() || !target.isAlive()
+                || player.isSpectator() || !isStunFalling(player)
+                || !player.getMainHandStack().isIn(ItemTags.AXES)
+                || player.squaredDistanceTo(target) > STUN_SLAM_RANGE * STUN_SLAM_RANGE
+                || (target instanceof PlayerEntity targetPlayer
+                    && (targetPlayer.isSpectator() || targetPlayer.isCreative()
+                        || FriendsManager.isFriend(targetPlayer)))) return false;
         return true;
     }
 
-    private static Boolean handleBreachSwap(MinecraftClient mc, ClientPlayerEntity player) {
+    private static Boolean beginBreachSwap(MinecraftClient mc, ClientPlayerEntity player) {
         PlayerEntity target = crosshairTarget(mc, player, Config.breachSwapRange);
         if (target == null) return null;
         if (FriendsManager.isFriend(target)) return true;
-        String heldPath = Registries.ITEM.getId(player.getMainHandStack().getItem()).getPath();
-        if (!heldPath.endsWith("_sword") && !heldPath.endsWith("_axe")) return null;
-        if (!resolveEnchantments(mc)) return null;
+        if (!isMainWeapon(player.getMainHandStack())
+                || player.getAttackCooldownProgress(0.0f) < 1.0f || !resolveEnchantments(mc)) return null;
 
-        int slot = findEnchantedItem(player, Items.MACE, breach);
-        if (slot < 0) {
+        int maceSlot = findEnchantedItem(player, Items.MACE, breach);
+        if (maceSlot < 0) {
             warnMissingItem("breach-mace", "Breach Swap: no Breach-enchanted mace in hotbar", Module.BREACHSWAP);
             return null;
         }
-        strikeWithSlot(mc, player, target, slot);
+
+        breachTarget = target;
+        breachOriginalSlot = player.getInventory().getSelectedSlot();
+        breachMaceSlot = maceSlot;
+        if (!breachSequence.start(AttackSequence.Phase.WAITING_FOR_COOLDOWN, Config.breachSwapTimeout)
+                || !selectSlot(mc, player, breachMaceSlot)) {
+            cancelBreachSwap(mc, player, true);
+            return false;
+        }
         return true;
     }
 
@@ -175,9 +299,7 @@ final class PvpModules {
         PlayerEntity target = crosshairTarget(mc, player, Config.lungeSwapRange);
         if (target == null) return null;
         if (FriendsManager.isFriend(target)) return true;
-        String heldPath = Registries.ITEM.getId(player.getMainHandStack().getItem()).getPath();
-        if (!heldPath.endsWith("_sword") && !heldPath.endsWith("_axe")) return null;
-        if (!resolveEnchantments(mc)) return null;
+        if (!isMainWeapon(player.getMainHandStack()) || !resolveEnchantments(mc)) return null;
 
         int slot = findLungeSpear(player);
         if (slot < 0) {
@@ -186,6 +308,186 @@ final class PvpModules {
         }
         strikeWithSlot(mc, player, target, slot);
         return true;
+    }
+
+    private static void advanceStunSlam(MinecraftClient mc, ClientPlayerEntity player) {
+        if (!stunFlow.active()) return;
+        if (mc.world != stunWorld || player != stunPlayer) {
+            cancelStunSlam(mc, player, false, "player or world changed");
+            return;
+        }
+        if (!Module.STUNSLAM.enabled || mc.currentScreen != null || mc.interactionManager == null
+                || player.isUsingItem() || mc.getNetworkHandler() == null
+                || !player.isAlive()) {
+            cancelStunSlam(mc, player, true, "module, player, screen, or connection became invalid");
+            return;
+        }
+
+        AttackSequence.Phase phase = stunFlow.phase();
+        if (phase == AttackSequence.Phase.WAITING_FOR_ATTACK_CONFIRMATION) {
+            cancelStunSlam(mc, player, false, "vanilla attack did not reach the post-attack hook");
+            return;
+        }
+        if (phase == AttackSequence.Phase.WAITING_FOR_MACE_SELECTION) {
+            cancelStunSlam(mc, player, true, "mace selection was not confirmed");
+            return;
+        }
+
+        int expectedSlot = stunMaceSlot;
+        if (stunMaceSlot < 0 || stunMaceSlot > 8
+                || !player.getInventory().getStack(stunMaceSlot).isOf(Items.MACE)) {
+            cancelStunSlam(mc, player, true, "selected mace was removed or replaced");
+            return;
+        }
+        boolean expectedSlotSelected = expectedSlot >= 0 && expectedSlot <= 8
+                && player.getInventory().getSelectedSlot() == expectedSlot;
+        if (expectedSlot < 0 || expectedSlot > 8) {
+            cancelStunSlam(mc, player, false, "saved hotbar slot is invalid");
+            return;
+        }
+        ItemStack expectedStack = player.getInventory().getStack(expectedSlot);
+        boolean expectedItem = expectedStack.isOf(Items.MACE);
+        if (!expectedSlotSelected || !expectedItem) {
+            cancelStunSlam(mc, player, expectedSlotSelected,
+                    expectedSlotSelected ? "expected weapon was changed" : "manual hotbar change detected");
+            return;
+        }
+
+        boolean targetValid = validStunTarget(mc, player);
+        if (phase != AttackSequence.Phase.WAITING_FOR_SWAP_BACK && !targetValid) {
+            cancelStunSlam(mc, player, true, "target is no longer valid");
+            return;
+        }
+        boolean falling = isStunFalling(player);
+        if (phase == AttackSequence.Phase.WAITING_FOR_FOLLOWUP && !falling) {
+            cancelStunSlam(mc, player, true, "falling ended before the mace follow-up");
+            return;
+        }
+        StunSlamFlow.Action action = stunFlow.advance(targetValid, player.isAlive(),
+                falling,
+                StunSlamFlow.ticksForMilliseconds(Config.stunSlamSwapBackAfterMs));
+        if (action == StunSlamFlow.Action.ATTACK_MACE) {
+            Creeper.LOGGER.info("Stun Slam: follow-up mace attack attempted for {}",
+                    stunTarget.getName().getString());
+            mc.interactionManager.attackEntity(player, stunTarget);
+            player.swingHand(Hand.MAIN_HAND);
+            return;
+        }
+        if (action == StunSlamFlow.Action.TIMEOUT) {
+            NotificationManager.add("Stun Slam: sequence timed out", Module.STUNSLAM.color);
+            cancelStunSlam(mc, player, true, "sequence timed out");
+            return;
+        }
+        if (action == StunSlamFlow.Action.RESTORE_SLOT) {
+            cancelStunSlam(mc, player, true, "sequence completed");
+            return;
+        }
+        if (action == StunSlamFlow.Action.CANCEL) {
+            cancelStunSlam(mc, player, true, "sequence state became invalid");
+        }
+    }
+
+    private static boolean isStunFalling(ClientPlayerEntity player) {
+        return !player.isOnGround() && player.getVelocity().y < 0.0
+                && player.fallDistance >= Config.stunSlamMinFall
+                && !player.isGliding() && !player.isTouchingWater();
+    }
+
+    private static boolean validStunTarget(MinecraftClient mc, ClientPlayerEntity player) {
+        if (mc.world != stunWorld || stunTarget == null || stunTargetUuid == null
+                || !stunTargetUuid.equals(stunTarget.getUuid()) || stunTarget.isRemoved()
+                || !stunTarget.isAlive() || player.squaredDistanceTo(stunTarget)
+                > STUN_SLAM_RANGE * STUN_SLAM_RANGE) return false;
+        return !(stunTarget instanceof PlayerEntity targetPlayer)
+                || (!targetPlayer.isSpectator() && !targetPlayer.isCreative()
+                    && !FriendsManager.isFriend(targetPlayer));
+    }
+
+    private static void advanceBreachSwap(MinecraftClient mc, ClientPlayerEntity player) {
+        if (!breachSequence.active()) return;
+        if (!Module.BREACHSWAP.enabled || mc.currentScreen != null || mc.interactionManager == null
+                || player.isUsingItem()
+                || mc.getNetworkHandler() == null) {
+            cancelBreachSwap(mc, player, true);
+            return;
+        }
+        if (breachSequence.tick()) {
+            NotificationManager.add("Breach Swap: mace cooldown timed out", Module.BREACHSWAP.color);
+            cancelBreachSwap(mc, player, true);
+            return;
+        }
+        if (!validSequenceTarget(mc, player, breachTarget, Config.breachSwapRange)
+                || FriendsManager.isFriend(breachTarget)) {
+            cancelBreachSwap(mc, player, true);
+            return;
+        }
+        ItemStack mace = player.getInventory().getStack(breachMaceSlot);
+        boolean maceSlotSelected = player.getInventory().getSelectedSlot() == breachMaceSlot;
+        if (!maceSlotSelected || !mace.isOf(Items.MACE)
+                || !resolveEnchantments(mc) || EnchantmentHelper.getLevel(breach, mace) == 0) {
+            cancelBreachSwap(mc, player, maceSlotSelected);
+            return;
+        }
+        if (player.getAttackCooldownProgress(0.0f) < 1.0f) return;
+
+        mc.interactionManager.attackEntity(player, breachTarget);
+        player.swingHand(Hand.MAIN_HAND);
+        cancelBreachSwap(mc, player, true);
+    }
+
+    private static boolean validSequenceTarget(MinecraftClient mc, ClientPlayerEntity player,
+                                               PlayerEntity target, float range) {
+        return target != null && !target.isRemoved() && target.isAlive() && !target.isSpectator()
+                && !target.isCreative() && player.squaredDistanceTo(target) <= range * range;
+    }
+
+    private static boolean isMainWeapon(ItemStack stack) {
+        String path = Registries.ITEM.getId(stack.getItem()).getPath();
+        return path.endsWith("_sword") || path.endsWith("_axe");
+    }
+
+    private static boolean selectSlot(MinecraftClient mc, ClientPlayerEntity player, int slot) {
+        if (slot < 0 || slot > 8 || mc.getNetworkHandler() == null) return false;
+        if (player.getInventory().getSelectedSlot() == slot) return true;
+        player.getInventory().setSelectedSlot(slot);
+        sendSelectedSlot(mc, slot);
+        return true;
+    }
+
+    private static void cancelStunSlam(MinecraftClient mc, ClientPlayerEntity player,
+                                       boolean restoreSlot, String reason) {
+        int selectedSlot = player.getInventory().getSelectedSlot();
+        if (stunFlow.active()) {
+            if ("sequence completed".equals(reason))
+                Creeper.LOGGER.info("Stun Slam: sequence completed");
+            else
+                Creeper.LOGGER.info("Stun Slam: follow-up cancelled: {}", reason);
+        }
+        if (restoreSlot && stunOriginalSlot >= 0
+                && (selectedSlot == stunOriginalSlot || selectedSlot == stunMaceSlot)) {
+            if (selectSlot(mc, player, stunOriginalSlot)
+                    && player.getInventory().getSelectedSlot() == stunOriginalSlot)
+                Creeper.LOGGER.info("Stun Slam: original slot {} restored", stunOriginalSlot);
+            else
+                Creeper.LOGGER.warn("Stun Slam: failed to restore original slot {}", stunOriginalSlot);
+        } else if (restoreSlot && selectedSlot != stunOriginalSlot) {
+            Creeper.LOGGER.info("Stun Slam: preserving manual hotbar selection in slot {}", selectedSlot);
+        }
+        stunFlow.reset();
+        stunTarget = null;
+        stunTargetUuid = null;
+        stunWorld = null;
+        stunPlayer = null;
+        stunOriginalSlot = stunMaceSlot = -1;
+    }
+
+    private static void cancelBreachSwap(MinecraftClient mc, ClientPlayerEntity player, boolean restoreSlot) {
+        if (restoreSlot && breachOriginalSlot >= 0
+                && player.getInventory().getSelectedSlot() == breachMaceSlot)
+            selectSlot(mc, player, breachOriginalSlot);
+        breachSequence.reset();
+        breachTarget = null;
+        breachOriginalSlot = breachMaceSlot = -1;
     }
 
     private static PlayerEntity crosshairTarget(MinecraftClient mc, ClientPlayerEntity player, float range) {
@@ -198,28 +500,14 @@ final class PvpModules {
     private static boolean strikeWithSlot(MinecraftClient mc, ClientPlayerEntity player,
                                            PlayerEntity target, int selectedSlot) {
         int originalSlot = player.getInventory().getSelectedSlot();
-        if (selectedSlot != originalSlot) {
-            player.getInventory().setSelectedSlot(selectedSlot);
-            sendSelectedSlot(mc, selectedSlot);
-        }
+        if (selectedSlot != originalSlot && !selectSlot(mc, player, selectedSlot)) return false;
         boolean ready = player.getAttackCooldownProgress(0.0f) >= 1.0f;
         if (ready) {
             mc.interactionManager.attackEntity(player, target);
             player.swingHand(Hand.MAIN_HAND);
         }
-        if (selectedSlot != originalSlot) {
-            player.getInventory().setSelectedSlot(originalSlot);
-            sendSelectedSlot(mc, originalSlot);
-        }
+        if (selectedSlot != originalSlot) selectSlot(mc, player, originalSlot);
         return ready;
-    }
-
-    private static int findHotbarAxe(ClientPlayerEntity player) {
-        for (int slot = 0; slot < 9; slot++) {
-            String path = Registries.ITEM.getId(player.getInventory().getStack(slot).getItem()).getPath();
-            if (path.endsWith("_axe")) return slot;
-        }
-        return -1;
     }
 
     private static void warnMissingItem(String key, String message, Module module) {
@@ -324,7 +612,15 @@ final class PvpModules {
     }
 
     private static void resetTransientState() {
-        slamTarget = null;
+        stunFlow.reset();
+        stunTarget = null;
+        stunTargetUuid = null;
+        stunWorld = null;
+        stunPlayer = null;
+        stunOriginalSlot = stunMaceSlot = -1;
+        breachSequence.reset();
+        breachTarget = null;
+        breachOriginalSlot = breachMaceSlot = -1;
         knownPearls.clear();
         pearlPending = false;
         pearlDelayRemaining = 0;

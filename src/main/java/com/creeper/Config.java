@@ -31,9 +31,10 @@ public class Config {
     public static int crystalDelay = 4;
     public static String crystalTargetPriority = "nearest";
     public static boolean crystalPlace = true, crystalBreak = true;
-    public static float stunSlamRange = 4.5f, stunSlamMinFall = 1.5f;
-    public static boolean stunSlamDisableShield = true;
+    public static float stunSlamMinFall = 3.0f;
+    public static int stunSlamSwapBackAfterMs = 150;
     public static float breachSwapRange = 4.5f, lungeSwapRange = 4.5f;
+    public static int breachSwapTimeout = 60;
     public static int pearlCatchDelay = 3;
     public static String pearlCatchMode = "up";
     public static int zoomMultiplier = 4;
@@ -135,8 +136,8 @@ public class Config {
         int totemHealth, eatHunger, shieldHealth, potionHealth, potionDelay, zoomMultiplier, crystalDelay;
         Float crystalRange, crystalMinDamage, crystalMaxSelfDamage;
         String crystalTargetPriority;
-        Float stunSlamRange, stunSlamMinFall, breachSwapRange, lungeSwapRange;
-        Boolean stunSlamDisableShield;
+        Float stunSlamMinFall, breachSwapRange, lungeSwapRange;
+        Integer stunSlamSwapBackAfterMs, stunSlamSwapBackDelay, breachSwapTimeout; // old schema-8 delay in ticks
         Integer pearlCatchDelay;
         String pearlCatchMode;
         int aimFov, aimStrength; Boolean aimPlayersOnly; float aimRange, mineRange, shieldRange, elytraSpeed;
@@ -224,7 +225,7 @@ public class Config {
 
     private static Data snapshot() {
         Data d = new Data();
-        d.schemaVersion = 7;
+        d.schemaVersion = 8;
         d.fakeName = fakeName; d.playersOnly = playersOnly;
         d.playerEspShowFriends = playerEspShowFriends;
         d.nametagsShowFriends = nametagsShowFriends;
@@ -239,8 +240,10 @@ public class Config {
         d.crystalRange = crystalRange; d.crystalMinDamage = crystalMinDamage;
         d.crystalMaxSelfDamage = crystalMaxSelfDamage; d.crystalDelay = crystalDelay;
         d.crystalTargetPriority = crystalTargetPriority; d.crystalPlace = crystalPlace; d.crystalBreak = crystalBreak;
-        d.stunSlamRange = stunSlamRange; d.stunSlamMinFall = stunSlamMinFall;
-        d.stunSlamDisableShield = stunSlamDisableShield; d.breachSwapRange = breachSwapRange;
+        d.stunSlamMinFall = stunSlamMinFall;
+        d.stunSlamSwapBackAfterMs = stunSlamSwapBackAfterMs;
+        d.breachSwapRange = breachSwapRange;
+        d.breachSwapTimeout = breachSwapTimeout;
         d.lungeSwapRange = lungeSwapRange; d.pearlCatchDelay = pearlCatchDelay;
         d.pearlCatchMode = pearlCatchMode;
         d.aimFov = aimFov; d.aimStrength = aimStrength; d.aimPlayersOnly = aimPlayersOnly;
@@ -293,7 +296,7 @@ public class Config {
 
     private static void apply(Data d) {
         if (d == null) throw new IllegalArgumentException("Profile has no configuration data");
-        if (d.schemaVersion != null && d.schemaVersion > 7)
+        if (d.schemaVersion != null && d.schemaVersion > 8)
             throw new IllegalArgumentException("Configuration was created by a newer CreeperClient version.");
         boolean wasFreecamEnabled = Module.FREECAM.enabled;
         boolean wasFullbrightEnabled = Module.FULLBRIGHT.enabled;
@@ -331,13 +334,15 @@ public class Config {
             crystalTargetPriority = d.crystalTargetPriority;
         if (d.crystalPlace != null) crystalPlace = d.crystalPlace;
         if (d.crystalBreak != null) crystalBreak = d.crystalBreak;
-        if (d.stunSlamRange != null && Float.isFinite(d.stunSlamRange))
-            stunSlamRange = Math.max(2f, Math.min(6f, d.stunSlamRange));
         if (d.stunSlamMinFall != null && Float.isFinite(d.stunSlamMinFall))
-            stunSlamMinFall = Math.max(1.5f, Math.min(6f, d.stunSlamMinFall));
-        if (d.stunSlamDisableShield != null) stunSlamDisableShield = d.stunSlamDisableShield;
+            stunSlamMinFall = Math.max(1f, Math.min(20f, d.stunSlamMinFall));
+        if (d.stunSlamSwapBackAfterMs != null)
+            stunSlamSwapBackAfterMs = Math.max(50, Math.min(1000, d.stunSlamSwapBackAfterMs));
+        else if (d.stunSlamSwapBackDelay != null)
+            stunSlamSwapBackAfterMs = StunSlamFlow.legacyTicksToMilliseconds(d.stunSlamSwapBackDelay);
         if (d.breachSwapRange != null && Float.isFinite(d.breachSwapRange))
             breachSwapRange = Math.max(2f, Math.min(6f, d.breachSwapRange));
+        if (d.breachSwapTimeout != null) breachSwapTimeout = Math.max(10, Math.min(100, d.breachSwapTimeout));
         if (d.lungeSwapRange != null && Float.isFinite(d.lungeSwapRange))
             lungeSwapRange = Math.max(2f, Math.min(6f, d.lungeSwapRange));
         if (d.pearlCatchDelay != null) pearlCatchDelay = Math.max(1, Math.min(10, d.pearlCatchDelay));
@@ -912,8 +917,9 @@ public class Config {
                 "potionEffects", "potionPriority", "potionIgnore");
         if (module == Module.AUTOCRYSTAL) return List.of("crystalRange", "crystalMinDamage",
                 "crystalMaxSelfDamage", "crystalDelay", "crystalTargetPriority", "crystalPlace", "crystalBreak");
-        if (module == Module.STUNSLAM) return List.of("stunSlamRange", "stunSlamMinFall", "stunSlamDisableShield");
-        if (module == Module.BREACHSWAP) return List.of("breachSwapRange");
+        if (module == Module.STUNSLAM)
+            return List.of("stunSlamMinFall", "stunSlamSwapBackAfterMs");
+        if (module == Module.BREACHSWAP) return List.of("breachSwapRange", "breachSwapTimeout");
         if (module == Module.PEARLCATCH) return List.of("pearlCatchDelay", "pearlCatchMode");
         if (module == Module.LUNGESWAP) return List.of("lungeSwapRange");
         if (module == Module.AUTOEAT) return List.of("eatHunger");
@@ -1002,6 +1008,13 @@ public class Config {
         JsonObject merged = gson.toJsonTree(current).getAsJsonObject();
         for (String field : moduleSettingsFields(module))
             if (profile.settings.has(field)) merged.add(field, profile.settings.get(field).deepCopy());
+        if (module == Module.STUNSLAM && !profile.settings.has("stunSlamSwapBackAfterMs")
+                && profile.settings.has("stunSlamSwapBackDelay")) {
+            Integer legacyTicks = gson.fromJson(profile.settings.get("stunSlamSwapBackDelay"), Integer.class);
+            if (legacyTicks != null)
+                merged.add("stunSlamSwapBackAfterMs",
+                        gson.toJsonTree(StunSlamFlow.legacyTicksToMilliseconds(legacyTicks)));
+        }
         String hudElement = moduleHudElement(module);
         if (hudElement != null && profile.settings.has("hudElements")) {
             JsonObject hud = merged.getAsJsonObject("hudElements");
@@ -1158,10 +1171,10 @@ public class Config {
         potionBuffs = true;
         resetPotionSettings();
         resetCrystalSettings();
-        stunSlamRange = 4.5f;
-        stunSlamMinFall = 1.5f;
-        stunSlamDisableShield = true;
+        stunSlamMinFall = 3.0f;
+        stunSlamSwapBackAfterMs = 150;
         breachSwapRange = lungeSwapRange = 4.5f;
+        breachSwapTimeout = 60;
         pearlCatchDelay = 3;
         pearlCatchMode = "up";
         resetInventorySettings();
@@ -1244,10 +1257,12 @@ public class Config {
         } else if (module == Module.ELYTRAFLY) elytraSpeed = 0.4f;
         else if (module == Module.AUTOCRYSTAL) resetCrystalSettings();
         else if (module == Module.STUNSLAM) {
-            stunSlamRange = 4.5f;
-            stunSlamMinFall = 1.5f;
-            stunSlamDisableShield = true;
-        } else if (module == Module.BREACHSWAP) breachSwapRange = 4.5f;
+            stunSlamMinFall = 3.0f;
+            stunSlamSwapBackAfterMs = 150;
+        } else if (module == Module.BREACHSWAP) {
+            breachSwapRange = 4.5f;
+            breachSwapTimeout = 60;
+        }
         else if (module == Module.PEARLCATCH) { pearlCatchDelay = 3; pearlCatchMode = "up"; }
         else if (module == Module.LUNGESWAP) lungeSwapRange = 4.5f;
         else if (module == Module.INVENTORYMANAGER) resetInventorySettings();
@@ -1367,13 +1382,13 @@ public class Config {
                     startup.friends = data.friends == null ? FriendsManager.list() : data.friends;
                     apply(startup);
                     startupProfile = selectedStartup;
-                    if (startup.schemaVersion == null || startup.schemaVersion < 7) save();
+                    if (startup.schemaVersion == null || startup.schemaVersion < 8) save();
                 } catch (Exception e) {
                     apply(data);
                     Creeper.LOGGER.warn("Could not load startup profile " + startupProfile, e);
                 }
             }
-            if (data.schemaVersion == null || data.schemaVersion < 7) save();
+            if (data.schemaVersion == null || data.schemaVersion < 8) save();
         } catch (Exception e) {
             if (e instanceof IllegalArgumentException
                     && e.getMessage() != null && e.getMessage().contains("newer CreeperClient version")) {

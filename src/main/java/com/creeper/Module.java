@@ -30,7 +30,7 @@ public class Module {
     public static final Module AUTOSHIELD = new Module("AutoShield", "Raise an offhand shield against nearby attackers", Category.COMBAT, Items.SHIELD, 0xFF77AAFF);
     public static final Module AUTOPOTION = new Module("AutoPotion", "Use configured healing and buff potions", Category.COMBAT, Items.SPLASH_POTION, 0xFFCC77FF);
     public static final Module AUTOCRYSTAL = new Module("AutoCrystal", "Place and break crystals with damage limits", Category.COMBAT, Items.END_CRYSTAL, 0xFFFF66CC);
-    public static final Module STUNSLAM = new Module("Stun Slam", "Coordinate an axe shield hit and falling mace strike", Category.COMBAT, Items.MACE, 0xFFFF7744);
+    public static final Module STUNSLAM = new Module("Stun Slam", "Follow a vanilla axe attack with a timed falling mace strike", Category.COMBAT, Items.MACE, 0xFFFF7744);
     public static final Module BREACHSWAP = new Module("Breach Swap", "Use a Breach mace for a crosshair attack", Category.COMBAT, Items.MACE, 0xFFFF5555);
     public static final Module PEARLCATCH = new Module("Pearl Catch", "Follow an ender pearl with a timed wind charge", Category.MOVEMENT, Items.WIND_CHARGE, 0xFF55CCFF);
     public static final Module LUNGESWAP = new Module("Lunge Swap", "Swap to a Lunge spear for a vanilla cooldown-respecting strike", Category.MOVEMENT, Items.TRIDENT, 0xFFAA88FF);

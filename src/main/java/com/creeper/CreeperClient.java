@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.DeathScreen;
@@ -54,6 +55,7 @@ public class CreeperClient implements ClientModInitializer {
         Config.load();
         FontManager.initialize();
         ClientCommandRegistrationCallback.EVENT.register(ClientCommands::register);
+        AttackEntityCallback.EVENT.register(PvpModules::onAttackEntity);
         ClientPreAttackCallback.EVENT.register(PvpModules::onPreAttack);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(ctx -> Esp.render(MinecraftClient.getInstance()));
