@@ -11,17 +11,90 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.HashSet;
+import java.util.Iterator;
 
-final class CrystalOptimizer {
+public final class CrystalOptimizer {
     private static final int SPAWN_GRACE_TICKS = 40;
     private static final Set<UUID> attackedCrystals = new HashSet<>();
     private static final Map<BlockPos, Long> pendingPlacements = new HashMap<>();
+    private static final Map<UUID, KeptCrystal> keptCrystals = new HashMap<>();
+    private static final int KEPT_CRYSTAL_TICKS = 30;
+    private static long ticks;
+
+    private record KeptCrystal(long keptAt, int sequence) {}
 
     private CrystalOptimizer() {}
 
     static void reset() {
         attackedCrystals.clear();
         pendingPlacements.clear();
+        keptCrystals.clear();
+        ticks = 0;
+    }
+
+    public static void tick(MinecraftClient mc) {
+        if (!Module.CRYSTALOPTIMIZER.enabled) {
+            reset();
+            return;
+        }
+        ticks++;
+        Iterator<Map.Entry<UUID, KeptCrystal>> iterator = keptCrystals.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, KeptCrystal> entry = iterator.next();
+            if (ticks - entry.getValue().keptAt > KEPT_CRYSTAL_TICKS) iterator.remove();
+        }
+        attackedCrystals.removeIf(uuid -> !keptCrystals.containsKey(uuid));
+    }
+
+    public static void markAttack(EndCrystalEntity crystal, int sequence) {
+        if (!Module.CRYSTALOPTIMIZER.enabled || crystal == null || crystal.isRemoved()) return;
+        keptCrystals.put(crystal.getUuid(), new KeptCrystal(ticks, sequence));
+        attackedCrystals.add(crystal.getUuid());
+    }
+
+    public static void acknowledge(int sequence) {
+        keptCrystals.entrySet().removeIf(entry -> entry.getValue().sequence < sequence);
+    }
+
+    public static boolean isHidden(net.minecraft.entity.Entity entity) {
+        if (!Module.CRYSTALOPTIMIZER.enabled || !(entity instanceof EndCrystalEntity)) return false;
+        KeptCrystal kept = keptCrystals.get(entity.getUuid());
+        return kept != null && ticks - kept.keptAt <= KEPT_CRYSTAL_TICKS;
+    }
+
+    public static java.util.function.Predicate<net.minecraft.entity.Entity> hide(
+            java.util.function.Predicate<net.minecraft.entity.Entity> predicate) {
+        if (!Module.CRYSTALOPTIMIZER.enabled) return predicate;
+        return entity -> !isHidden(entity) && predicate.test(entity);
+    }
+
+    public static Iterable<net.minecraft.entity.Entity> hide(Iterable<net.minecraft.entity.Entity> entities) {
+        if (!Module.CRYSTALOPTIMIZER.enabled) return entities;
+        return () -> {
+            Iterator<net.minecraft.entity.Entity> source = entities.iterator();
+            return new Iterator<>() {
+                private net.minecraft.entity.Entity next;
+                private boolean ready;
+
+                private void prepare() {
+                    while (!ready && source.hasNext()) {
+                        next = source.next();
+                        ready = !isHidden(next);
+                    }
+                }
+
+                @Override public boolean hasNext() {
+                    prepare();
+                    return ready;
+                }
+
+                @Override public net.minecraft.entity.Entity next() {
+                    prepare();
+                    ready = false;
+                    return next;
+                }
+            };
+        };
     }
 
     static int effectiveCooldown(int configuredDelay) {

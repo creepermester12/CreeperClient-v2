@@ -52,6 +52,13 @@ java {
 	targetCompatibility = JavaVersion.VERSION_21
 }
 
+loom {
+	mixin {
+		useLegacyMixinAp = true
+		defaultRefmapName = "creeper-refmap.json"
+	}
+}
+
 jar {
 	def projectName = project.name
 	inputs.property "projectName", projectName

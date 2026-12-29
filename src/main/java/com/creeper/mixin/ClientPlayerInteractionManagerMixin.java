@@ -1,7 +1,10 @@
 package com.creeper.mixin;
 
+import com.creeper.CrystalOptimizer;
 import com.creeper.PvpModules;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,5 +24,9 @@ public abstract class ClientPlayerInteractionManagerMixin {
     @Inject(method = "attackEntity", at = @At("TAIL"))
     private void creeper$afterAttackEntity(PlayerEntity player, Entity target, CallbackInfo ci) {
         PvpModules.onVanillaAttackIssued(player, target);
+        if (target instanceof EndCrystalEntity crystal && player.getEntityWorld() instanceof ClientWorld world) {
+            CrystalOptimizer.markAttack(crystal,
+                    ((ClientWorldMixinAccess) world).creeper$getPendingUpdateManager().getSequence());
+        }
     }
 }

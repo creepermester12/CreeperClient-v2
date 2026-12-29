@@ -112,6 +112,7 @@ public class CreeperClient implements ClientModInitializer {
         Esp.tick(mc);
 
         autoTotem(mc, p);
+        CrystalOptimizer.tick(mc);
         AnchorMacro.tick(mc);
         autoShield(mc, p);
         autoPotion(mc, p);
