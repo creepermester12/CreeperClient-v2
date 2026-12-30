@@ -296,6 +296,8 @@ public class ClickGui extends Screen {
         if (module == Module.AUTOCRYSTAL) return "range damage self delay priority place break";
         if (module == Module.ANCHORMACRO) return "respawn anchor glowstone charge explode nether end delay";
         if (module == Module.CRYSTALOPTIMIZER) return "end crystal placement breaking timing delay duplicate";
+        if (module == Module.WTAP) return "w tap sprint forward melee hit release repress delay";
+        if (module == Module.SAFEANCHOR) return "safe anchor glowstone respawn anchor protective placement detonation";
         if (module == Module.STUNSLAM) return "stun shield axe mace falling fall distance range";
         if (module == Module.BREACHSWAP) return "breach mace sword axe range cooldown";
         if (module == Module.PEARLCATCH) return "pearl wind charge delay timing up diagonal";
@@ -362,6 +364,26 @@ public class ClickGui extends Screen {
             settingAdjust(c, mx, my, x, y + 54, "Cooldown reduction",
                     Config.crystalOptimizerTickReduction + "t");
             text(c, "Keeps duplicate crystal actions suppressed while preserving server timing.", x, y + 82, 0xFFAAAAAA);
+        } else if (settings == Module.WTAP) {
+            settingAdjust(c, mx, my, x, y + 54, "Release delay",
+                    Config.wTapReleaseDelayMs + " ms");
+            settingAdjust(c, mx, my, x, y + 80, "Repress delay",
+                    Config.wTapRepressDelayMs + " ms");
+            compactToggle(c, mx, my, x, y + 106, "Only sprinting", Config.wTapOnlyWhileSprinting);
+            compactToggle(c, mx, my, x + 148, y + 106, "Forward only", Config.wTapRequireForwardMovement);
+        } else if (settings == Module.SAFEANCHOR) {
+            settingAdjust(c, mx, my, x, y + 54, "Placement delay",
+                    Config.safeAnchorPlacementDelayMs + " ms");
+            settingAdjust(c, mx, my, x, y + 80, "Fill delay",
+                    Config.safeAnchorFillDelayMs + " ms");
+            settingAdjust(c, mx, my, x, y + 106, "Detonation delay",
+                    Config.safeAnchorDetonationDelayMs + " ms");
+            settingAdjust(c, mx, my, x, y + 132, "Placement range",
+                    String.format("%.1f", Config.safeAnchorPlacementRange));
+            compactToggle(c, mx, my, x, y + 158, "Auto switch", Config.safeAnchorAutoSwitch);
+            compactToggle(c, mx, my, x + 148, y + 158, "Restore slot", Config.safeAnchorRestoreSlot);
+            compactToggle(c, mx, my, x, y + 184, "Require charged", Config.safeAnchorRequireCharged);
+            compactToggle(c, mx, my, x + 148, y + 184, "Safety check", Config.safeAnchorSafetyCheck);
         } else if (settings == Module.STUNSLAM) {
             settingAdjust(c, mx, my, x, y + 54, "Fall Distance",
                     String.format("%.1f blocks", Config.stunSlamMinFall));
@@ -501,6 +523,8 @@ public class ClickGui extends Screen {
                 || module == Module.AUTOMINE || module == Module.ZOOM || module == Module.NAMEPROTECT
                 || module == Module.BLOCKESP || module == Module.ELYTRAFLY || module == Module.AUTOCRYSTAL
                 || module == Module.ANCHORMACRO || module == Module.CRYSTALOPTIMIZER
+                || module == Module.WTAP
+                || module == Module.SAFEANCHOR
                 || module == Module.STUNSLAM || module == Module.BREACHSWAP
                 || module == Module.PEARLCATCH || module == Module.LUNGESWAP
                 || module == Module.INVENTORYMANAGER || module == Module.EFFECTSHUD || module == Module.WAYPOINTS
@@ -1242,7 +1266,9 @@ public class ClickGui extends Screen {
         }
         if (button != 0)
             return settings == Module.AUTOCRYSTAL || settings == Module.ANCHORMACRO
-                    || settings == Module.CRYSTALOPTIMIZER || settings == Module.AUTOPOTION
+                    || settings == Module.CRYSTALOPTIMIZER || settings == Module.WTAP
+                    || settings == Module.SAFEANCHOR
+                    || settings == Module.AUTOPOTION
                     || settings == Module.INVENTORYMANAGER || settings == Module.EFFECTSHUD
                     || settings == Module.WAYPOINTS || settings == Module.STUNSLAM
                     || settings == Module.BREACHSWAP || settings == Module.PEARLCATCH
@@ -1277,6 +1303,48 @@ public class ClickGui extends Screen {
             int direction = settingAdjustDirection(mx, my, x, y + 54);
             if (direction != 0)
                 Config.crystalOptimizerTickReduction = clamp(Config.crystalOptimizerTickReduction + direction, 0, 4);
+            Config.save();
+            return true;
+        }
+        if (settings == Module.WTAP) {
+            int direction = settingAdjustDirection(mx, my, x, y + 54);
+            if (direction != 0)
+                Config.wTapReleaseDelayMs = clamp(Config.wTapReleaseDelayMs + direction * 10, 0, 500);
+            direction = settingAdjustDirection(mx, my, x, y + 80);
+            if (direction != 0)
+                Config.wTapRepressDelayMs = clamp(Config.wTapRepressDelayMs + direction * 10, 0, 500);
+            if (compactToggleClicked(mx, my, x, y + 106))
+                Config.wTapOnlyWhileSprinting = !Config.wTapOnlyWhileSprinting;
+            if (compactToggleClicked(mx, my, x + 148, y + 106))
+                Config.wTapRequireForwardMovement = !Config.wTapRequireForwardMovement;
+            Config.save();
+            return true;
+        }
+        if (settings == Module.SAFEANCHOR) {
+            int direction = settingAdjustDirection(mx, my, x, y + 54);
+            if (direction != 0)
+                Config.safeAnchorPlacementDelayMs = clamp(Config.safeAnchorPlacementDelayMs
+                        + direction * 10, 0, 500);
+            direction = settingAdjustDirection(mx, my, x, y + 80);
+            if (direction != 0)
+                Config.safeAnchorFillDelayMs = clamp(Config.safeAnchorFillDelayMs
+                        + direction * 10, 0, 500);
+            direction = settingAdjustDirection(mx, my, x, y + 106);
+            if (direction != 0)
+                Config.safeAnchorDetonationDelayMs = clamp(Config.safeAnchorDetonationDelayMs
+                        + direction * 10, 0, 500);
+            direction = settingAdjustDirection(mx, my, x, y + 132);
+            if (direction != 0)
+                Config.safeAnchorPlacementRange = clamp(Config.safeAnchorPlacementRange
+                        + direction * 0.5f, 2f, 6f);
+            if (compactToggleClicked(mx, my, x, y + 158))
+                Config.safeAnchorAutoSwitch = !Config.safeAnchorAutoSwitch;
+            if (compactToggleClicked(mx, my, x + 148, y + 158))
+                Config.safeAnchorRestoreSlot = !Config.safeAnchorRestoreSlot;
+            if (compactToggleClicked(mx, my, x, y + 184))
+                Config.safeAnchorRequireCharged = !Config.safeAnchorRequireCharged;
+            if (compactToggleClicked(mx, my, x + 148, y + 184))
+                Config.safeAnchorSafetyCheck = !Config.safeAnchorSafetyCheck;
             Config.save();
             return true;
         }

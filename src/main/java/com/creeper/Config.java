@@ -34,6 +34,18 @@ public class Config {
     public static boolean crystalPlace = true, crystalBreak = true;
     public static int anchorMacroDelay = 2;
     public static int crystalOptimizerTickReduction = 2;
+    public static int wTapReleaseDelayMs = 50;
+    public static int wTapRepressDelayMs = 50;
+    public static boolean wTapOnlyWhileSprinting = true;
+    public static boolean wTapRequireForwardMovement = true;
+    public static int safeAnchorPlacementDelayMs = 50;
+    public static int safeAnchorFillDelayMs = 50;
+    public static int safeAnchorDetonationDelayMs = 50;
+    public static float safeAnchorPlacementRange = 5.0f;
+    public static boolean safeAnchorAutoSwitch = true;
+    public static boolean safeAnchorRestoreSlot = true;
+    public static boolean safeAnchorRequireCharged = true;
+    public static boolean safeAnchorSafetyCheck = true;
     public static float stunSlamMinFall = 3.0f;
     public static int stunSlamSwapBackAfterMs = 150;
     public static int stunSlamMaceHitDelayMs = 0;
@@ -146,6 +158,12 @@ public class Config {
         Float crystalRange, crystalMinDamage, crystalMaxSelfDamage;
         String crystalTargetPriority;
         Integer anchorMacroDelay, crystalOptimizerTickReduction;
+        Integer wTapReleaseDelayMs, wTapRepressDelayMs;
+        Boolean wTapOnlyWhileSprinting, wTapRequireForwardMovement;
+        Integer safeAnchorPlacementDelayMs, safeAnchorDetonationDelayMs;
+        Integer safeAnchorFillDelayMs;
+        Float safeAnchorPlacementRange;
+        Boolean safeAnchorAutoSwitch, safeAnchorRestoreSlot, safeAnchorRequireCharged, safeAnchorSafetyCheck;
         Float stunSlamMinFall, breachSwapRange, lungeSwapRange;
         Integer lungeSwapDelayMs;
         Integer stunSlamSwapBackAfterMs, stunSlamSwapBackDelay, stunSlamMaceHitDelayMs, breachSwapTimeout; // old schema-8 delay in ticks
@@ -255,6 +273,18 @@ public class Config {
         d.crystalTargetPriority = crystalTargetPriority; d.crystalPlace = crystalPlace; d.crystalBreak = crystalBreak;
         d.anchorMacroDelay = anchorMacroDelay;
         d.crystalOptimizerTickReduction = crystalOptimizerTickReduction;
+        d.wTapReleaseDelayMs = wTapReleaseDelayMs;
+        d.wTapRepressDelayMs = wTapRepressDelayMs;
+        d.wTapOnlyWhileSprinting = wTapOnlyWhileSprinting;
+        d.wTapRequireForwardMovement = wTapRequireForwardMovement;
+        d.safeAnchorPlacementDelayMs = safeAnchorPlacementDelayMs;
+        d.safeAnchorFillDelayMs = safeAnchorFillDelayMs;
+        d.safeAnchorDetonationDelayMs = safeAnchorDetonationDelayMs;
+        d.safeAnchorPlacementRange = safeAnchorPlacementRange;
+        d.safeAnchorAutoSwitch = safeAnchorAutoSwitch;
+        d.safeAnchorRestoreSlot = safeAnchorRestoreSlot;
+        d.safeAnchorRequireCharged = safeAnchorRequireCharged;
+        d.safeAnchorSafetyCheck = safeAnchorSafetyCheck;
         d.stunSlamMinFall = stunSlamMinFall;
         d.stunSlamSwapBackAfterMs = stunSlamSwapBackAfterMs;
         d.stunSlamMaceHitDelayMs = stunSlamMaceHitDelayMs;
@@ -356,6 +386,25 @@ public class Config {
         if (d.anchorMacroDelay != null) anchorMacroDelay = Math.max(0, Math.min(20, d.anchorMacroDelay));
         if (d.crystalOptimizerTickReduction != null)
             crystalOptimizerTickReduction = Math.max(0, Math.min(4, d.crystalOptimizerTickReduction));
+        if (d.wTapReleaseDelayMs != null)
+            wTapReleaseDelayMs = Math.max(0, Math.min(500, d.wTapReleaseDelayMs));
+        if (d.wTapRepressDelayMs != null)
+            wTapRepressDelayMs = Math.max(0, Math.min(500, d.wTapRepressDelayMs));
+        if (d.wTapOnlyWhileSprinting != null) wTapOnlyWhileSprinting = d.wTapOnlyWhileSprinting;
+        if (d.wTapRequireForwardMovement != null)
+            wTapRequireForwardMovement = d.wTapRequireForwardMovement;
+        if (d.safeAnchorPlacementDelayMs != null)
+            safeAnchorPlacementDelayMs = Math.max(0, Math.min(500, d.safeAnchorPlacementDelayMs));
+        if (d.safeAnchorFillDelayMs != null)
+            safeAnchorFillDelayMs = Math.max(0, Math.min(500, d.safeAnchorFillDelayMs));
+        if (d.safeAnchorDetonationDelayMs != null)
+            safeAnchorDetonationDelayMs = Math.max(0, Math.min(500, d.safeAnchorDetonationDelayMs));
+        if (d.safeAnchorPlacementRange != null && Float.isFinite(d.safeAnchorPlacementRange))
+            safeAnchorPlacementRange = Math.max(2f, Math.min(6f, d.safeAnchorPlacementRange));
+        if (d.safeAnchorAutoSwitch != null) safeAnchorAutoSwitch = d.safeAnchorAutoSwitch;
+        if (d.safeAnchorRestoreSlot != null) safeAnchorRestoreSlot = d.safeAnchorRestoreSlot;
+        if (d.safeAnchorRequireCharged != null) safeAnchorRequireCharged = d.safeAnchorRequireCharged;
+        if (d.safeAnchorSafetyCheck != null) safeAnchorSafetyCheck = d.safeAnchorSafetyCheck;
         if (d.stunSlamMinFall != null && Float.isFinite(d.stunSlamMinFall))
             stunSlamMinFall = Math.max(1f, Math.min(20f, d.stunSlamMinFall));
         if (d.stunSlamSwapBackAfterMs != null)
@@ -943,6 +992,11 @@ public class Config {
                 "crystalMaxSelfDamage", "crystalDelay", "crystalTargetPriority", "crystalPlace", "crystalBreak");
         if (module == Module.ANCHORMACRO) return List.of("anchorMacroDelay");
         if (module == Module.CRYSTALOPTIMIZER) return List.of("crystalOptimizerTickReduction");
+        if (module == Module.WTAP) return List.of("wTapReleaseDelayMs", "wTapRepressDelayMs",
+                "wTapOnlyWhileSprinting", "wTapRequireForwardMovement");
+        if (module == Module.SAFEANCHOR) return List.of("safeAnchorPlacementDelayMs",
+                "safeAnchorFillDelayMs", "safeAnchorDetonationDelayMs", "safeAnchorPlacementRange", "safeAnchorAutoSwitch",
+                "safeAnchorRestoreSlot", "safeAnchorRequireCharged", "safeAnchorSafetyCheck");
         if (module == Module.STUNSLAM)
             return List.of("stunSlamMinFall", "stunSlamSwapBackAfterMs", "stunSlamMaceHitDelayMs");
         if (module == Module.BREACHSWAP) return List.of("breachSwapRange", "breachSwapTimeout");
@@ -1208,6 +1262,18 @@ public class Config {
         pearlCatchMode = "up";
         anchorMacroDelay = 2;
         crystalOptimizerTickReduction = 2;
+        wTapReleaseDelayMs = 50;
+        wTapRepressDelayMs = 50;
+        wTapOnlyWhileSprinting = true;
+        wTapRequireForwardMovement = true;
+        safeAnchorPlacementDelayMs = 50;
+        safeAnchorFillDelayMs = 50;
+        safeAnchorDetonationDelayMs = 50;
+        safeAnchorPlacementRange = 5f;
+        safeAnchorAutoSwitch = true;
+        safeAnchorRestoreSlot = true;
+        safeAnchorRequireCharged = true;
+        safeAnchorSafetyCheck = true;
         resetInventorySettings();
         resetEffectsHudSettings();
         zoomMultiplier = 4;
@@ -1292,6 +1358,22 @@ public class Config {
         else if (module == Module.AUTOCRYSTAL) resetCrystalSettings();
         else if (module == Module.ANCHORMACRO) anchorMacroDelay = 2;
         else if (module == Module.CRYSTALOPTIMIZER) crystalOptimizerTickReduction = 2;
+        else if (module == Module.WTAP) {
+            wTapReleaseDelayMs = 50;
+            wTapRepressDelayMs = 50;
+            wTapOnlyWhileSprinting = true;
+            wTapRequireForwardMovement = true;
+        }
+        else if (module == Module.SAFEANCHOR) {
+            safeAnchorPlacementDelayMs = 50;
+            safeAnchorFillDelayMs = 50;
+            safeAnchorDetonationDelayMs = 50;
+            safeAnchorPlacementRange = 5f;
+            safeAnchorAutoSwitch = true;
+            safeAnchorRestoreSlot = true;
+            safeAnchorRequireCharged = true;
+            safeAnchorSafetyCheck = true;
+        }
         else if (module == Module.STUNSLAM) {
             stunSlamMinFall = 3.0f;
             stunSlamSwapBackAfterMs = 150;

@@ -36,6 +36,8 @@ public class Module {
     public static final Module STUNSLAM = new Module("Stun Slam", "Follow a vanilla axe attack with a timed falling mace strike", Category.COMBAT, Items.MACE, 0xFFFF7744);
     public static final Module BREACHSWAP = new Module("Breach Swap", "Use a Breach mace for a crosshair attack", Category.COMBAT, Items.MACE, 0xFFFF5555);
     public static final Module MACETRIGGER = new Module("Mace Triggerbot", "Automatically attacks nearby players with a mace or a Stun Slam axe setup", Category.COMBAT, Items.MACE, 0xFFFF7744);
+    public static final Module WTAP = new Module("W-Tap", "Briefly release forward movement after successful melee hits", Category.COMBAT, Items.LEATHER_BOOTS, 0xFFFFAA55);
+    public static final Module SAFEANCHOR = new Module("Safe Anchor", "Protectively place Glowstone before activating a Respawn Anchor", Category.COMBAT, Items.GLOWSTONE, 0xFFFFAA55);
     public static final Module PEARLCATCH = new Module("Pearl Catch", "Follow an ender pearl with a timed wind charge", Category.MOVEMENT, Items.WIND_CHARGE, 0xFF55CCFF);
     public static final Module LUNGESWAP = new Module("Lunge Swap", "Swap to a Lunge spear for a vanilla cooldown-respecting strike", Category.MOVEMENT, Items.TRIDENT, 0xFFAA88FF);
     public static final Module GUI = new Module("gui", "Show active cheats on screen", Category.RENDER, Items.PAINTING, 0xFF55FF55);
@@ -86,7 +88,7 @@ public class Module {
     public static final Module SELFDESTRUCT = new Module("SelfDestruct", "Disable CreeperClient and remove its own jar", Category.MISC, Items.FLINT_AND_STEEL, 0xFFFF5555);
 
     public static final List<Module> ALL = List.of(TRIGGER, MACETRIGGER, AUTOCLICKER, AUTOTOOL, AUTOTOTEM, AIMASSIST, AUTOSHIELD, AUTOPOTION, AUTOCRYSTAL,
-            ANCHORMACRO, CRYSTALOPTIMIZER,
+            ANCHORMACRO, CRYSTALOPTIMIZER, WTAP, SAFEANCHOR,
             STUNSLAM, BREACHSWAP, PEARLCATCH, LUNGESWAP, GUI, PLAYERESP, NAMETAGS, ITEMESP, STORAGEESP,
             BLOCKESP, TRACERS, FULLBRIGHT, ZOOM, INFO, EFFECTSHUD, ARMORHUD, DURABILITYALERT, TOTEMCOUNTER,
             PINGDISPLAY, CPSDISPLAY, KEYSTROKES, REACHDISPLAY, INVENTORYHUD, SESSIONINFO, SERVERINFO, KEYBINDHUD,

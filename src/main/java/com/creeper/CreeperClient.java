@@ -65,6 +65,7 @@ public class CreeperClient implements ClientModInitializer {
         ClientCommandRegistrationCallback.EVENT.register(ClientCommands::register);
         AttackEntityCallback.EVENT.register(PvpModules::onAttackEntity);
         UseBlockCallback.EVENT.register(AnchorMacro::onUseBlock);
+        UseBlockCallback.EVENT.register(SafeAnchor::onUseBlock);
         ClientPreAttackCallback.EVENT.register(PvpModules::onPreAttack);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         // start of tick: queued clicks are handled by vanilla input in the same tick
@@ -75,7 +76,9 @@ public class CreeperClient implements ClientModInitializer {
             if (Module.FREECAM.enabled) Module.FREECAM.toggle();
             Esp.reset();
             AnchorMacro.reset();
+            SafeAnchor.reset();
             resetAutoTotem();
+                WTap.reset();
             resetAutoEat();
             AutoCrystal.reset();
             PvpModules.reset();
@@ -101,6 +104,8 @@ public class CreeperClient implements ClientModInitializer {
         HudRenderer.tick(mc);
         if (mc.player == null || mc.world == null) {
             resetAutoTotem();
+            WTap.reset();
+            SafeAnchor.reset();
             return;
         }
         if (open && mc.currentScreen == null) mc.setScreen(new ClickGui());
@@ -110,6 +115,8 @@ public class CreeperClient implements ClientModInitializer {
         if (Module.RESPAWN.enabled && mc.currentScreen instanceof DeathScreen) { p.requestRespawn(); mc.setScreen(null); }
         if (Module.FREECAM.enabled) Freecam.tick(mc);
         Esp.tick(mc);
+        WTap.tick(mc);
+        SafeAnchor.tick(mc);
 
         autoTotem(mc, p);
         CrystalOptimizer.tick(mc);

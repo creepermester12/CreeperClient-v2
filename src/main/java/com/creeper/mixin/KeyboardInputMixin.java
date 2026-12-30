@@ -1,6 +1,7 @@
 package com.creeper.mixin;
 
 import com.creeper.Module;
+import com.creeper.WTap;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.input.Input;
 import net.minecraft.client.input.KeyboardInput;
@@ -19,6 +20,12 @@ public class KeyboardInputMixin extends Input {
         playerInput = PlayerInput.DEFAULT;
         movementVector = Vec2f.ZERO;
         return;
+    }
+
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void applyWTap(CallbackInfo ci) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        playerInput = WTap.applyInput(mc, playerInput);
     }
 
     @Inject(method = "tick", at = @At("TAIL"))
